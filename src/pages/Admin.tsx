@@ -3,6 +3,9 @@ import { Users, Settings, Edit2, Save, X } from 'lucide-react';
 import { useApp } from '@/contexts/AppContext';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from '@/hooks/use-toast';
+import { NeonCard } from '@/components/ui/NeonCard';
+import { NeonButton } from '@/components/ui/NeonButton';
+import { NeonBadge } from '@/components/ui/NeonBadge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -77,7 +80,6 @@ export default function Admin() {
     if (data) {
       setSettings(data as LocationSettings);
     } else {
-      // Create default settings
       const defaultSettings: LocationSettings = {
         location_id: locationId,
         workday_limit: 8,
@@ -114,7 +116,6 @@ export default function Admin() {
       setEditingEmployee(null);
       fetchEmployees();
       
-      // Refresh current employee if editing self
       if (empId === employee?.id) {
         refreshEmployee();
       }
@@ -179,14 +180,14 @@ export default function Admin() {
   if (employee?.role !== 'admin') {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
-        <div className="text-center">
+        <NeonCard className="text-center max-w-md">
           <h2 className="text-2xl font-display font-bold text-foreground mb-2">
             Acceso Restringido
           </h2>
           <p className="text-muted-foreground">
             Solo los administradores pueden acceder a esta sección
           </p>
-        </div>
+        </NeonCard>
       </div>
     );
   }
@@ -204,7 +205,7 @@ export default function Admin() {
       </div>
 
       {/* Company Settings */}
-      <div className="cyber-card">
+      <NeonCard>
         <div className="flex items-center gap-3 mb-6">
           <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center border border-primary/30">
             <Settings className="w-5 h-5 text-primary" />
@@ -238,19 +239,18 @@ export default function Admin() {
         </div>
 
         <div className="mt-6">
-          <button
+          <NeonButton
             onClick={handleSaveSettings}
-            disabled={isLoading}
-            className="cyber-btn flex items-center gap-2"
+            isLoading={isLoading}
+            icon={<Save className="w-5 h-5" />}
           >
-            <Save className="w-5 h-5" />
             Guardar Configuración
-          </button>
+          </NeonButton>
         </div>
-      </div>
+      </NeonCard>
 
       {/* Employees List */}
-      <div className="cyber-card">
+      <NeonCard>
         <div className="flex items-center gap-3 mb-6">
           <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center border border-primary/30">
             <Users className="w-5 h-5 text-primary" />
@@ -260,7 +260,7 @@ export default function Admin() {
           </h2>
         </div>
 
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto scrollbar-cyber">
           <table className="w-full">
             <thead>
               <tr className="border-b border-border">
@@ -297,13 +297,9 @@ export default function Admin() {
                         </SelectContent>
                       </Select>
                     ) : (
-                      <span className={`text-xs font-medium px-2 py-1 rounded ${
-                        emp.role === 'admin' 
-                          ? 'bg-primary/20 text-primary' 
-                          : 'bg-muted text-muted-foreground'
-                      }`}>
+                      <NeonBadge variant={emp.role === 'admin' ? 'primary' : 'secondary'}>
                         {emp.role === 'admin' ? 'Admin' : 'Empleado'}
-                      </span>
+                      </NeonBadge>
                     )}
                   </td>
                   <td className="py-3 px-4">
@@ -356,7 +352,7 @@ export default function Admin() {
             </tbody>
           </table>
         </div>
-      </div>
+      </NeonCard>
     </div>
   );
 }

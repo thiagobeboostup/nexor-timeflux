@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Clock, Calendar, FileCheck, Activity, TrendingUp, Zap } from 'lucide-react';
-import { DigitalClock } from '@/components/ui/DigitalClock';
+import { Clock, Calendar, FileCheck, Activity, TrendingUp } from 'lucide-react';
+import { NeonClock } from '@/components/ui/NeonClock';
+import { NeonCard } from '@/components/ui/NeonCard';
 import { StatCard } from '@/components/ui/StatCard';
 import { useApp } from '@/contexts/AppContext';
+import { useSessionTimer } from '@/hooks/useSessionTimer';
 import { supabase } from '@/integrations/supabase/client';
+import { getStartOfDay, getStartOfWeek } from '@/lib/dateUtils';
 
 interface WeeklyStats {
   totalHours: number;
@@ -13,53 +16,50 @@ interface WeeklyStats {
 
 export default function Dashboard() {
   const { employee, isWorking, activeSession, locationId } = useApp();
+  const { formatElapsedTime } = useSessionTimer(activeSession?.start_time || null);
   const [hoursToday, setHoursToday] = useState(0);
   const [pendingAbsences, setPendingAbsences] = useState(0);
   const [weeklyStats, setWeeklyStats] = useState<WeeklyStats>({ totalHours: 0, daysWorked: 0, avgDaily: 0 });
-  const [elapsedTime, setElapsedTime] = useState(0);
 
   useEffect(() => {
     if (!employee || !locationId) return;
 
     const fetchStats = async () => {
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      
-      // Get today's sessions
-      const { data: todaySessions } = await supabase
-        .from('sessions')
-        .select('total_seconds')
-        .eq('employee_id', employee.id)
-        .eq('status', 'completed')
-        .gte('start_time', today.toISOString());
+      const today = getStartOfDay();
+      const weekStart = getStartOfWeek();
 
-      const totalSecondsToday = todaySessions?.reduce((acc, s) => acc + (s.total_seconds || 0), 0) || 0;
+      // Single batch query for today's sessions and pending absences
+      const [todayResult, absencesResult, weekResult] = await Promise.all([
+        supabase
+          .from('sessions')
+          .select('total_seconds')
+          .eq('employee_id', employee.id)
+          .eq('status', 'completed')
+          .gte('start_time', today.toISOString()),
+        supabase
+          .from('absences')
+          .select('*', { count: 'exact', head: true })
+          .eq('employee_id', employee.id)
+          .eq('status', 'pending'),
+        supabase
+          .from('sessions')
+          .select('total_seconds, start_time')
+          .eq('employee_id', employee.id)
+          .eq('status', 'completed')
+          .gte('start_time', weekStart.toISOString())
+      ]);
+
+      // Today's hours
+      const totalSecondsToday = todayResult.data?.reduce((acc, s) => acc + (s.total_seconds || 0), 0) || 0;
       setHoursToday(Math.round((totalSecondsToday / 3600) * 100) / 100);
 
-      // Get pending absences
-      const { count } = await supabase
-        .from('absences')
-        .select('*', { count: 'exact', head: true })
-        .eq('employee_id', employee.id)
-        .eq('status', 'pending');
+      // Pending absences
+      setPendingAbsences(absencesResult.count || 0);
 
-      setPendingAbsences(count || 0);
-
-      // Get weekly stats
-      const weekStart = new Date();
-      weekStart.setDate(weekStart.getDate() - weekStart.getDay() + 1);
-      weekStart.setHours(0, 0, 0, 0);
-
-      const { data: weekSessions } = await supabase
-        .from('sessions')
-        .select('total_seconds, start_time')
-        .eq('employee_id', employee.id)
-        .eq('status', 'completed')
-        .gte('start_time', weekStart.toISOString());
-
-      if (weekSessions) {
-        const totalSeconds = weekSessions.reduce((acc, s) => acc + (s.total_seconds || 0), 0);
-        const uniqueDays = new Set(weekSessions.map(s => new Date(s.start_time).toDateString())).size;
+      // Weekly stats
+      if (weekResult.data) {
+        const totalSeconds = weekResult.data.reduce((acc, s) => acc + (s.total_seconds || 0), 0);
+        const uniqueDays = new Set(weekResult.data.map(s => new Date(s.start_time).toDateString())).size;
         
         setWeeklyStats({
           totalHours: Math.round((totalSeconds / 3600) * 100) / 100,
@@ -71,31 +71,6 @@ export default function Dashboard() {
 
     fetchStats();
   }, [employee, locationId]);
-
-  useEffect(() => {
-    if (!activeSession) {
-      setElapsedTime(0);
-      return;
-    }
-
-    const startTime = new Date(activeSession.start_time).getTime();
-    
-    const updateElapsed = () => {
-      const now = Date.now();
-      setElapsedTime(Math.floor((now - startTime) / 1000));
-    };
-
-    updateElapsed();
-    const interval = setInterval(updateElapsed, 1000);
-    return () => clearInterval(interval);
-  }, [activeSession]);
-
-  const formatElapsedTime = (seconds: number) => {
-    const h = Math.floor(seconds / 3600);
-    const m = Math.floor((seconds % 3600) / 60);
-    const s = seconds % 60;
-    return `${h}h ${m}m ${s}s`;
-  };
 
   return (
     <div className="space-y-8">
@@ -112,22 +87,22 @@ export default function Dashboard() {
       </div>
 
       {/* Digital Clock */}
-      <div className="cyber-card text-center py-8">
-        <DigitalClock size="xl" showDate />
-        {isWorking && (
-          <div className="mt-6 flex items-center justify-center gap-3">
-            <div className="pulse-dot" />
-            <span className="text-lg text-primary font-medium">
-              Trabajando desde: {new Date(activeSession?.start_time || '').toLocaleTimeString('es-ES')}
-            </span>
-          </div>
+      <NeonCard className="text-center py-8">
+        <NeonClock size="xl" showDate />
+        {isWorking && activeSession && (
+          <>
+            <div className="mt-6 flex items-center justify-center gap-3">
+              <div className="pulse-dot" />
+              <span className="text-lg text-primary font-medium">
+                Trabajando desde: {new Date(activeSession.start_time).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}
+              </span>
+            </div>
+            <p className="text-2xl font-display text-foreground mt-4">
+              Tiempo transcurrido: <span className="neon-text">{formatElapsedTime()}</span>
+            </p>
+          </>
         )}
-        {isWorking && (
-          <p className="text-2xl font-display text-foreground mt-4">
-            Tiempo transcurrido: <span className="neon-text">{formatElapsedTime(elapsedTime)}</span>
-          </p>
-        )}
-      </div>
+      </NeonCard>
 
       {/* Stats Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -157,7 +132,7 @@ export default function Dashboard() {
       </div>
 
       {/* Weekly Summary */}
-      <div className="cyber-card">
+      <NeonCard>
         <div className="flex items-center gap-3 mb-6">
           <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center border border-primary/30">
             <TrendingUp className="w-5 h-5 text-primary" />
@@ -185,7 +160,7 @@ export default function Dashboard() {
         {/* Progress bar */}
         <div className="mt-6">
           <div className="flex justify-between text-sm mb-2">
-            <span className="text-muted-foreground">Progreso semanal</span>
+            <span className="text-muted-foreground">Progreso semanal (40h)</span>
             <span className="text-primary">{Math.round((weeklyStats.totalHours / 40) * 100)}%</span>
           </div>
           <div className="progress-bar">
@@ -195,7 +170,7 @@ export default function Dashboard() {
             />
           </div>
         </div>
-      </div>
+      </NeonCard>
     </div>
   );
 }

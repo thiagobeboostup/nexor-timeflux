@@ -3,8 +3,12 @@ import { FileText, Download, Clock, Calendar, TrendingUp } from 'lucide-react';
 import { useApp } from '@/contexts/AppContext';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from '@/hooks/use-toast';
+import { NeonCard } from '@/components/ui/NeonCard';
+import { NeonButton } from '@/components/ui/NeonButton';
+import { NeonTable } from '@/components/ui/NeonTable';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { formatDate, formatTime, formatSecondsShort, getStartOfMonth, getEndOfMonth } from '@/lib/dateUtils';
 
 interface SessionReport {
   id: string;
@@ -35,13 +39,10 @@ export default function Reports() {
   const [isLoading, setIsLoading] = useState(false);
 
   useEffect(() => {
-    // Set default dates to current month
-    const now = new Date();
-    const firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
-    const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-    
-    setStartDate(firstDay.toISOString().split('T')[0]);
-    setEndDate(lastDay.toISOString().split('T')[0]);
+    const start = getStartOfMonth();
+    const end = getEndOfMonth();
+    setStartDate(start.toISOString().split('T')[0]);
+    setEndDate(end.toISOString().split('T')[0]);
   }, []);
 
   useEffect(() => {
@@ -69,7 +70,6 @@ export default function Reports() {
       const sessionsData = data as SessionReport[];
       setSessions(sessionsData);
 
-      // Calculate stats
       const totalSeconds = sessionsData.reduce((acc, s) => acc + (s.total_seconds || 0), 0);
       const uniqueDays = new Set(sessionsData.map(s => new Date(s.start_time).toDateString())).size;
 
@@ -112,7 +112,7 @@ export default function Reports() {
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
-    link.download = `reporte_${startDate}_${endDate}.csv`;
+    link.download = `reporte_nexor_${startDate}_${endDate}.csv`;
     link.click();
 
     toast({
@@ -121,11 +121,41 @@ export default function Reports() {
     });
   };
 
-  const formatTime = (seconds: number) => {
-    const h = Math.floor(seconds / 3600);
-    const m = Math.floor((seconds % 3600) / 60);
-    return `${h}h ${m}m`;
-  };
+  const columns = [
+    { 
+      key: 'date', 
+      header: 'Fecha',
+      render: (session: SessionReport) => (
+        <span>
+          {new Date(session.start_time).toLocaleDateString('es-ES', {
+            weekday: 'short',
+            day: '2-digit',
+            month: '2-digit',
+            year: 'numeric'
+          })}
+        </span>
+      )
+    },
+    { 
+      key: 'entry', 
+      header: 'Entrada',
+      render: (session: SessionReport) => formatTime(session.start_time)
+    },
+    { 
+      key: 'exit', 
+      header: 'Salida',
+      render: (session: SessionReport) => session.end_time ? formatTime(session.end_time) : '---'
+    },
+    { 
+      key: 'total', 
+      header: 'Total',
+      render: (session: SessionReport) => (
+        <span className="neon-text font-medium">
+          {formatSecondsShort(session.total_seconds)}
+        </span>
+      )
+    }
+  ];
 
   return (
     <div className="space-y-8">
@@ -140,14 +170,13 @@ export default function Reports() {
           </p>
         </div>
 
-        <button onClick={exportToCSV} className="cyber-btn flex items-center gap-2">
-          <Download className="w-5 h-5" />
+        <NeonButton onClick={exportToCSV} icon={<Download className="w-5 h-5" />}>
           Exportar CSV
-        </button>
+        </NeonButton>
       </div>
 
       {/* Filters */}
-      <div className="cyber-card">
+      <NeonCard>
         <div className="flex items-center gap-3 mb-6">
           <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center border border-primary/30">
             <Calendar className="w-5 h-5 text-primary" />
@@ -179,45 +208,45 @@ export default function Reports() {
             />
           </div>
         </div>
-      </div>
+      </NeonCard>
 
       {/* Stats Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        <div className="cyber-card">
+        <NeonCard>
           <div className="flex items-center gap-3 mb-3">
             <Clock className="w-5 h-5 text-primary" />
             <span className="text-sm text-muted-foreground">Total horas</span>
           </div>
           <p className="text-3xl font-display font-bold neon-text">{stats.totalHours}h</p>
-        </div>
+        </NeonCard>
 
-        <div className="cyber-card">
+        <NeonCard>
           <div className="flex items-center gap-3 mb-3">
             <TrendingUp className="w-5 h-5 text-primary" />
             <span className="text-sm text-muted-foreground">Promedio diario</span>
           </div>
           <p className="text-3xl font-display font-bold text-foreground">{stats.avgDaily}h</p>
-        </div>
+        </NeonCard>
 
-        <div className="cyber-card">
+        <NeonCard>
           <div className="flex items-center gap-3 mb-3">
             <Calendar className="w-5 h-5 text-primary" />
             <span className="text-sm text-muted-foreground">Días trabajados</span>
           </div>
           <p className="text-3xl font-display font-bold text-foreground">{stats.daysCompleted}</p>
-        </div>
+        </NeonCard>
 
-        <div className="cyber-card">
+        <NeonCard>
           <div className="flex items-center gap-3 mb-3">
             <FileText className="w-5 h-5 text-primary" />
             <span className="text-sm text-muted-foreground">Total sesiones</span>
           </div>
           <p className="text-3xl font-display font-bold text-foreground">{stats.totalSessions}</p>
-        </div>
+        </NeonCard>
       </div>
 
       {/* Sessions Table */}
-      <div className="cyber-card">
+      <NeonCard>
         <div className="flex items-center gap-3 mb-6">
           <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center border border-primary/30">
             <FileText className="w-5 h-5 text-primary" />
@@ -227,57 +256,14 @@ export default function Reports() {
           </h2>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead>
-              <tr className="border-b border-border">
-                <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Fecha</th>
-                <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Entrada</th>
-                <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Salida</th>
-                <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              {sessions.map((session) => (
-                <tr key={session.id} className="border-b border-border/50 hover:bg-secondary/50 transition-colors">
-                  <td className="py-3 px-4 text-sm text-foreground">
-                    {new Date(session.start_time).toLocaleDateString('es-ES', {
-                      weekday: 'short',
-                      day: '2-digit',
-                      month: '2-digit',
-                      year: 'numeric'
-                    })}
-                  </td>
-                  <td className="py-3 px-4 text-sm text-foreground">
-                    {new Date(session.start_time).toLocaleTimeString('es-ES', {
-                      hour: '2-digit',
-                      minute: '2-digit'
-                    })}
-                  </td>
-                  <td className="py-3 px-4 text-sm text-foreground">
-                    {session.end_time 
-                      ? new Date(session.end_time).toLocaleTimeString('es-ES', {
-                          hour: '2-digit',
-                          minute: '2-digit'
-                        })
-                      : '---'}
-                  </td>
-                  <td className="py-3 px-4 text-sm font-medium neon-text">
-                    {formatTime(session.total_seconds)}
-                  </td>
-                </tr>
-              ))}
-              {sessions.length === 0 && (
-                <tr>
-                  <td colSpan={4} className="py-8 text-center text-muted-foreground">
-                    {isLoading ? 'Cargando...' : 'No hay sesiones en este período'}
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+        <NeonTable
+          columns={columns}
+          data={sessions}
+          keyExtractor={(s) => s.id}
+          emptyMessage="No hay sesiones en este período"
+          isLoading={isLoading}
+        />
+      </NeonCard>
     </div>
   );
 }
