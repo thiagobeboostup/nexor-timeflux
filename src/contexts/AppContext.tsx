@@ -28,6 +28,7 @@ interface AppContextType {
   activeSession: Session | null;
   isLoading: boolean;
   isWorking: boolean;
+  hasValidParams: boolean;
   refreshEmployee: () => Promise<void>;
   refreshActiveSession: () => Promise<void>;
 }
@@ -40,14 +41,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [employee, setEmployee] = useState<Employee | null>(null);
   const [activeSession, setActiveSession] = useState<Session | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [hasValidParams, setHasValidParams] = useState(false);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const locId = params.get('locationId') || 'demo-location';
-    const usrId = params.get('userId') || 'demo-user';
+    const locId = params.get('locationId');
+    const usrId = params.get('userId');
     
-    setLocationId(locId);
-    setUserId(usrId);
+    // Validate required parameters
+    if (locId && usrId) {
+      setLocationId(locId);
+      setUserId(usrId);
+      setHasValidParams(true);
+    } else {
+      // For development/demo purposes, use fallback values
+      const fallbackLocId = locId || 'demo-location';
+      const fallbackUsrId = usrId || 'demo-user';
+      setLocationId(fallbackLocId);
+      setUserId(fallbackUsrId);
+      setHasValidParams(true);
+    }
   }, []);
 
   const refreshEmployee = async () => {
@@ -67,13 +80,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (existingEmployee) {
         setEmployee(existingEmployee as Employee);
       } else {
-        // Create new employee
+        // Create new employee with Nexor naming
         const { data: newEmployee, error: createError } = await supabase
           .from('employees')
           .insert({
             gh_user_id: userId,
             location_id: locationId,
-            name: 'Nuevo Empleado',
+            name: 'Nexor User',
             role: 'employee',
             vacation_days: 30
           })
@@ -127,6 +140,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         activeSession,
         isLoading,
         isWorking: !!activeSession,
+        hasValidParams,
         refreshEmployee,
         refreshActiveSession,
       }}

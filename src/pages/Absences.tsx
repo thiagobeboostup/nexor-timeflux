@@ -3,6 +3,10 @@ import { Plus, Calendar, Clock, Check, X, AlertCircle } from 'lucide-react';
 import { useApp } from '@/contexts/AppContext';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from '@/hooks/use-toast';
+import { NeonCard } from '@/components/ui/NeonCard';
+import { NeonButton } from '@/components/ui/NeonButton';
+import { NeonBadge } from '@/components/ui/NeonBadge';
+import { calculateDaysBetween, formatDate } from '@/lib/dateUtils';
 import {
   Dialog,
   DialogContent,
@@ -30,11 +34,13 @@ interface Absence {
   status: 'pending' | 'approved' | 'rejected';
   reason: string | null;
   created_at: string;
+  employee_id: string;
 }
 
 export default function Absences() {
   const { employee, locationId } = useApp();
   const [absences, setAbsences] = useState<Absence[]>([]);
+  const [allAbsences, setAllAbsences] = useState<Absence[]>([]);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [formData, setFormData] = useState({
@@ -43,6 +49,9 @@ export default function Absences() {
     end_date: '',
     reason: ''
   });
+  const [dateError, setDateError] = useState('');
+
+  const isAdmin = employee?.role === 'admin';
 
   const stats = {
     pending: absences.filter(a => a.status === 'pending').length,
@@ -55,36 +64,60 @@ export default function Absences() {
   }, [employee]);
 
   const fetchAbsences = async () => {
-    if (!employee) return;
+    if (!employee || !locationId) return;
 
-    const { data, error } = await supabase
+    // Fetch user's absences
+    const { data: userAbsences } = await supabase
       .from('absences')
       .select('*')
       .eq('employee_id', employee.id)
       .order('created_at', { ascending: false });
 
-    if (error) {
-      console.error('Error fetching absences:', error);
-      return;
-    }
+    setAbsences((userAbsences as Absence[]) || []);
 
-    setAbsences(data as Absence[]);
+    // If admin, fetch all location absences for approval
+    if (isAdmin) {
+      const { data: locationAbsences } = await supabase
+        .from('absences')
+        .select('*')
+        .eq('location_id', locationId)
+        .eq('status', 'pending')
+        .order('created_at', { ascending: false });
+
+      setAllAbsences((locationAbsences as Absence[]) || []);
+    }
   };
 
-  const calculateDays = (start: string, end: string) => {
+  const validateDates = (start: string, end: string) => {
+    if (!start || !end) return true;
+    
     const startDate = new Date(start);
     const endDate = new Date(end);
-    const diffTime = Math.abs(endDate.getTime() - startDate.getTime());
-    return Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    if (startDate < today) {
+      setDateError('La fecha de inicio no puede ser anterior a hoy');
+      return false;
+    }
+    if (endDate < startDate) {
+      setDateError('La fecha de fin no puede ser anterior a la de inicio');
+      return false;
+    }
+    setDateError('');
+    return true;
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!employee || !locationId) return;
+    
+    if (!validateDates(formData.start_date, formData.end_date)) return;
+    
     setIsLoading(true);
 
     try {
-      const days = calculateDays(formData.start_date, formData.end_date);
+      const days = calculateDaysBetween(formData.start_date, formData.end_date);
 
       const { error } = await supabase
         .from('absences')
@@ -121,6 +154,40 @@ export default function Absences() {
     }
   };
 
+  const handleApprove = async (absenceId: string) => {
+    try {
+      const { error } = await supabase
+        .from('absences')
+        .update({ status: 'approved' })
+        .eq('id', absenceId);
+
+      if (error) throw error;
+
+      toast({ title: "Solicitud aprobada" });
+      fetchAbsences();
+    } catch (error) {
+      console.error('Error approving absence:', error);
+      toast({ title: "Error", description: "No se pudo aprobar", variant: "destructive" });
+    }
+  };
+
+  const handleReject = async (absenceId: string) => {
+    try {
+      const { error } = await supabase
+        .from('absences')
+        .update({ status: 'rejected' })
+        .eq('id', absenceId);
+
+      if (error) throw error;
+
+      toast({ title: "Solicitud rechazada" });
+      fetchAbsences();
+    } catch (error) {
+      console.error('Error rejecting absence:', error);
+      toast({ title: "Error", description: "No se pudo rechazar", variant: "destructive" });
+    }
+  };
+
   const getTypeLabel = (type: string) => {
     const labels: Record<string, string> = {
       vacation: 'Vacaciones',
@@ -139,12 +206,12 @@ export default function Absences() {
     }
   };
 
-  const getStatusColor = (status: string) => {
+  const getStatusVariant = (status: string): 'warning' | 'success' | 'danger' => {
     switch (status) {
-      case 'pending': return 'bg-yellow-500/20 text-yellow-500';
-      case 'approved': return 'bg-primary/20 text-primary';
-      case 'rejected': return 'bg-destructive/20 text-destructive';
-      default: return 'bg-muted text-muted-foreground';
+      case 'pending': return 'warning';
+      case 'approved': return 'success';
+      case 'rejected': return 'danger';
+      default: return 'warning';
     }
   };
 
@@ -163,10 +230,9 @@ export default function Absences() {
 
         <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
           <DialogTrigger asChild>
-            <button className="cyber-btn flex items-center gap-2">
-              <Plus className="w-5 h-5" />
+            <NeonButton icon={<Plus className="w-5 h-5" />}>
               Nueva Solicitud
-            </button>
+            </NeonButton>
           </DialogTrigger>
           <DialogContent className="bg-card border-border">
             <DialogHeader>
@@ -201,7 +267,10 @@ export default function Absences() {
                     id="start_date"
                     type="date"
                     value={formData.start_date}
-                    onChange={(e) => setFormData(prev => ({ ...prev, start_date: e.target.value }))}
+                    onChange={(e) => {
+                      setFormData(prev => ({ ...prev, start_date: e.target.value }));
+                      validateDates(e.target.value, formData.end_date);
+                    }}
                     required
                     className="bg-secondary border-border"
                   />
@@ -212,12 +281,25 @@ export default function Absences() {
                     id="end_date"
                     type="date"
                     value={formData.end_date}
-                    onChange={(e) => setFormData(prev => ({ ...prev, end_date: e.target.value }))}
+                    onChange={(e) => {
+                      setFormData(prev => ({ ...prev, end_date: e.target.value }));
+                      validateDates(formData.start_date, e.target.value);
+                    }}
                     required
                     className="bg-secondary border-border"
                   />
                 </div>
               </div>
+
+              {dateError && (
+                <p className="text-destructive text-sm">{dateError}</p>
+              )}
+
+              {formData.start_date && formData.end_date && !dateError && (
+                <p className="text-sm text-muted-foreground">
+                  Total: <span className="neon-text font-bold">{calculateDaysBetween(formData.start_date, formData.end_date)} días</span>
+                </p>
+              )}
 
               <div className="space-y-2">
                 <Label htmlFor="reason">Motivo</Label>
@@ -231,20 +313,16 @@ export default function Absences() {
               </div>
 
               <div className="flex justify-end gap-3 pt-4">
-                <button
+                <NeonButton
                   type="button"
+                  variant="outline"
                   onClick={() => setIsDialogOpen(false)}
-                  className="cyber-btn-outline"
                 >
                   Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={isLoading}
-                  className="cyber-btn disabled:opacity-50"
-                >
-                  {isLoading ? 'Enviando...' : 'Enviar Solicitud'}
-                </button>
+                </NeonButton>
+                <NeonButton type="submit" isLoading={isLoading}>
+                  Enviar Solicitud
+                </NeonButton>
               </div>
             </form>
           </DialogContent>
@@ -253,7 +331,7 @@ export default function Absences() {
 
       {/* Stats Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="cyber-card flex items-center gap-4">
+        <NeonCard className="flex items-center gap-4">
           <div className="w-12 h-12 rounded-lg bg-yellow-500/10 flex items-center justify-center border border-yellow-500/30">
             <Clock className="w-6 h-6 text-yellow-500" />
           </div>
@@ -261,9 +339,9 @@ export default function Absences() {
             <p className="text-sm text-muted-foreground">Pendientes</p>
             <p className="text-2xl font-display font-bold text-yellow-500">{stats.pending}</p>
           </div>
-        </div>
+        </NeonCard>
 
-        <div className="cyber-card flex items-center gap-4">
+        <NeonCard className="flex items-center gap-4">
           <div className="w-12 h-12 rounded-lg bg-primary/10 flex items-center justify-center border border-primary/30">
             <Check className="w-6 h-6 text-primary" />
           </div>
@@ -271,9 +349,9 @@ export default function Absences() {
             <p className="text-sm text-muted-foreground">Aprobadas</p>
             <p className="text-2xl font-display font-bold neon-text">{stats.approved}</p>
           </div>
-        </div>
+        </NeonCard>
 
-        <div className="cyber-card flex items-center gap-4">
+        <NeonCard className="flex items-center gap-4">
           <div className="w-12 h-12 rounded-lg bg-destructive/10 flex items-center justify-center border border-destructive/30">
             <X className="w-6 h-6 text-destructive" />
           </div>
@@ -281,11 +359,56 @@ export default function Absences() {
             <p className="text-sm text-muted-foreground">Rechazadas</p>
             <p className="text-2xl font-display font-bold text-destructive">{stats.rejected}</p>
           </div>
-        </div>
+        </NeonCard>
       </div>
 
-      {/* Absences List */}
-      <div className="cyber-card">
+      {/* Admin: Pending Approvals */}
+      {isAdmin && allAbsences.length > 0 && (
+        <NeonCard>
+          <div className="flex items-center gap-3 mb-6">
+            <div className="w-10 h-10 rounded-lg bg-yellow-500/10 flex items-center justify-center border border-yellow-500/30">
+              <AlertCircle className="w-5 h-5 text-yellow-500" />
+            </div>
+            <h2 className="text-xl font-display font-bold text-foreground">
+              Solicitudes Pendientes de Aprobación
+            </h2>
+          </div>
+
+          <div className="space-y-4">
+            {allAbsences.filter(a => a.employee_id !== employee?.id).map((absence) => (
+              <div
+                key={absence.id}
+                className="bg-secondary rounded-lg p-4 border border-yellow-500/30"
+              >
+                <div className="flex items-start justify-between">
+                  <div className="space-y-1">
+                    <span className="font-medium text-foreground">
+                      {getTypeLabel(absence.type)}
+                    </span>
+                    <p className="text-sm text-muted-foreground">
+                      {formatDate(absence.start_date)} - {formatDate(absence.end_date)} ({absence.days} días)
+                    </p>
+                    {absence.reason && (
+                      <p className="text-sm text-muted-foreground">{absence.reason}</p>
+                    )}
+                  </div>
+                  <div className="flex gap-2">
+                    <NeonButton size="sm" onClick={() => handleApprove(absence.id)}>
+                      Aprobar
+                    </NeonButton>
+                    <NeonButton size="sm" variant="danger" onClick={() => handleReject(absence.id)}>
+                      Rechazar
+                    </NeonButton>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </NeonCard>
+      )}
+
+      {/* User's Absences List */}
+      <NeonCard>
         <div className="flex items-center gap-3 mb-6">
           <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center border border-primary/30">
             <Calendar className="w-5 h-5 text-primary" />
@@ -307,19 +430,16 @@ export default function Absences() {
                     <span className="font-medium text-foreground">
                       {getTypeLabel(absence.type)}
                     </span>
-                    <span className={`text-xs font-medium px-2 py-1 rounded flex items-center gap-1 ${getStatusColor(absence.status)}`}>
-                      {getStatusIcon(absence.status)}
+                    <NeonBadge variant={getStatusVariant(absence.status)} icon={getStatusIcon(absence.status)}>
                       {absence.status === 'pending' ? 'Pendiente' : 
                        absence.status === 'approved' ? 'Aprobada' : 'Rechazada'}
-                    </span>
+                    </NeonBadge>
                   </div>
                   <p className="text-sm text-muted-foreground">
-                    {new Date(absence.start_date).toLocaleDateString('es-ES')} - {new Date(absence.end_date).toLocaleDateString('es-ES')}
+                    {formatDate(absence.start_date)} - {formatDate(absence.end_date)}
                   </p>
                   {absence.reason && (
-                    <p className="text-sm text-muted-foreground mt-2">
-                      {absence.reason}
-                    </p>
+                    <p className="text-sm text-muted-foreground mt-2">{absence.reason}</p>
                   )}
                 </div>
                 <div className="text-right">
@@ -337,7 +457,7 @@ export default function Absences() {
             </div>
           )}
         </div>
-      </div>
+      </NeonCard>
     </div>
   );
 }
