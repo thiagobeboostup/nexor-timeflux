@@ -81,7 +81,7 @@ export default function Absences() {
 
     setAbsences((userAbsences as Absence[]) || []);
 
-    // If admin, fetch all location absences with employee info
+    // If admin, fetch ALL location absences with employee info
     if (isAdmin) {
       const { data: locationAbsences } = await supabase
         .from('absences')
@@ -93,7 +93,6 @@ export default function Absences() {
           )
         `)
         .eq('location_id', locationId)
-        .neq('employee_id', employee.id)
         .order('created_at', { ascending: false });
 
       setPendingAbsences((locationAbsences as Absence[]) || []);
@@ -378,7 +377,7 @@ export default function Absences() {
       <AbsenceCalendar />
 
       {/* Admin: Manage Requests */}
-      {isAdmin && pendingAbsences.length > 0 && (
+      {isAdmin && (
         <NeonCard>
           <div className="flex items-center justify-between mb-6">
             <div className="flex items-center gap-3">
