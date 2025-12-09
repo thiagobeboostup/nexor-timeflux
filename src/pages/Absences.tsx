@@ -6,6 +6,7 @@ import { toast } from '@/hooks/use-toast';
 import { NeonCard } from '@/components/ui/NeonCard';
 import { NeonButton } from '@/components/ui/NeonButton';
 import { NeonBadge } from '@/components/ui/NeonBadge';
+import { AbsenceCalendar } from '@/components/AbsenceCalendar';
 import { calculateDaysBetween, formatDate } from '@/lib/dateUtils';
 import {
   Dialog,
@@ -372,6 +373,9 @@ export default function Absences() {
           </div>
         </NeonCard>
       </div>
+
+      {/* Calendar View */}
+      <AbsenceCalendar />
 
       {/* Admin: Manage Requests */}
       {isAdmin && pendingAbsences.length > 0 && (
