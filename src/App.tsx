@@ -11,6 +11,7 @@ import Absences from "./pages/Absences";
 import Reports from "./pages/Reports";
 import Admin from "./pages/Admin";
 import NotFound from "./pages/NotFound";
+import OAuthCallback from "./pages/OAuthCallback";
 
 const queryClient = new QueryClient();
 
@@ -24,6 +25,7 @@ const App = () => (
           <MainLayout>
             <Routes>
               <Route path="/" element={<Dashboard />} />
+              <Route path="/oauth/callback" element={<OAuthCallback />} />
               <Route path="/time-control" element={<TimeControl />} />
               <Route path="/absences" element={<Absences />} />
               <Route path="/reports" element={<Reports />} />
