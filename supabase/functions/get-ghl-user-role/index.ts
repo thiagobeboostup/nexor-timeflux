@@ -46,15 +46,48 @@ serve(async (req) => {
     const userData = await ghlResponse.json();
     console.log("GHL user data:", JSON.stringify(userData));
 
-    // Determine role based on GHL user data
-    // Admin roles in GHL: "admin", "agency-admin", "agency-owner", "account-owner"
-    const ghlRole = userData.role?.toLowerCase() || userData.type?.toLowerCase() || "";
-    const adminRoles = ["admin", "agency admin", "agency-admin", "agency owner", "agency-owner", "account owner", "account-owner"];
-    
-    const isAdmin = adminRoles.some(adminRole => ghlRole.includes(adminRole.replace(" ", ""))) || 
-                   adminRoles.some(adminRole => ghlRole.includes(adminRole));
+    // Determine role based on GHL user data with improved detection
+    let isAdmin = false;
 
+    // A) Check isAgencyAdmin or isAgencyOwner flags
+    if (userData.isAgencyAdmin === true || userData.isAgencyOwner === true) {
+      console.log("Admin detected via isAgencyAdmin/isAgencyOwner flag");
+      isAdmin = true;
+    }
+
+    // B) Check agencyRole or role for agency_admin/agency_owner
+    if (!isAdmin) {
+      const agencyRole = (userData.agencyRole || "").toLowerCase();
+      const userRole = (userData.role || "").toLowerCase();
+      if (
+        agencyRole.includes("agency_admin") || 
+        agencyRole.includes("agency_owner") ||
+        userRole.includes("agency_admin") || 
+        userRole.includes("agency_owner")
+      ) {
+        console.log("Admin detected via agencyRole/role containing agency_admin/agency_owner");
+        isAdmin = true;
+      }
+    }
+
+    // C) Check isLocationAdmin flag
+    if (!isAdmin && userData.isLocationAdmin === true) {
+      console.log("Admin detected via isLocationAdmin flag");
+      isAdmin = true;
+    }
+
+    // D) Check if role is exactly "Admin" (case-insensitive)
+    if (!isAdmin) {
+      const userRole = (userData.role || "").toLowerCase();
+      if (userRole === "admin") {
+        console.log("Admin detected via role = Admin");
+        isAdmin = true;
+      }
+    }
+
+    // E) Default to employee
     const role = isAdmin ? "admin" : "employee";
+    console.log("Final determined role:", role);
 
     return new Response(
       JSON.stringify({
