@@ -35,12 +35,17 @@ interface Absence {
   reason: string | null;
   created_at: string;
   employee_id: string;
+  employee?: {
+    name: string;
+    email: string | null;
+  };
 }
 
 export default function Absences() {
   const { employee, locationId } = useApp();
   const [absences, setAbsences] = useState<Absence[]>([]);
-  const [allAbsences, setAllAbsences] = useState<Absence[]>([]);
+  const [pendingAbsences, setPendingAbsences] = useState<Absence[]>([]);
+  const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('pending');
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [formData, setFormData] = useState({
@@ -75,16 +80,22 @@ export default function Absences() {
 
     setAbsences((userAbsences as Absence[]) || []);
 
-    // If admin, fetch all location absences for approval
+    // If admin, fetch all location absences with employee info
     if (isAdmin) {
       const { data: locationAbsences } = await supabase
         .from('absences')
-        .select('*')
+        .select(`
+          *,
+          employee:employees!absences_employee_id_fkey (
+            name,
+            email
+          )
+        `)
         .eq('location_id', locationId)
-        .eq('status', 'pending')
+        .neq('employee_id', employee.id)
         .order('created_at', { ascending: false });
 
-      setAllAbsences((locationAbsences as Absence[]) || []);
+      setPendingAbsences((locationAbsences as Absence[]) || []);
     }
   };
 
@@ -362,47 +373,92 @@ export default function Absences() {
         </NeonCard>
       </div>
 
-      {/* Admin: Pending Approvals */}
-      {isAdmin && allAbsences.length > 0 && (
+      {/* Admin: Manage Requests */}
+      {isAdmin && pendingAbsences.length > 0 && (
         <NeonCard>
-          <div className="flex items-center gap-3 mb-6">
-            <div className="w-10 h-10 rounded-lg bg-yellow-500/10 flex items-center justify-center border border-yellow-500/30">
-              <AlertCircle className="w-5 h-5 text-yellow-500" />
+          <div className="flex items-center justify-between mb-6">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-lg bg-yellow-500/10 flex items-center justify-center border border-yellow-500/30">
+                <AlertCircle className="w-5 h-5 text-yellow-500" />
+              </div>
+              <h2 className="text-xl font-display font-bold text-foreground">
+                Gestión de Solicitudes
+              </h2>
             </div>
-            <h2 className="text-xl font-display font-bold text-foreground">
-              Solicitudes Pendientes de Aprobación
-            </h2>
+            
+            {/* Status Filter */}
+            <Select
+              value={statusFilter}
+              onValueChange={(value: 'all' | 'pending' | 'approved' | 'rejected') => setStatusFilter(value)}
+            >
+              <SelectTrigger className="w-[180px] bg-secondary border-border">
+                <SelectValue placeholder="Filtrar por estado" />
+              </SelectTrigger>
+              <SelectContent className="bg-card border-border">
+                <SelectItem value="all">Todas</SelectItem>
+                <SelectItem value="pending">Pendientes</SelectItem>
+                <SelectItem value="approved">Aprobadas</SelectItem>
+                <SelectItem value="rejected">Rechazadas</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
 
           <div className="space-y-4">
-            {allAbsences.filter(a => a.employee_id !== employee?.id).map((absence) => (
+            {pendingAbsences
+              .filter(a => statusFilter === 'all' || a.status === statusFilter)
+              .map((absence) => (
               <div
                 key={absence.id}
-                className="bg-secondary rounded-lg p-4 border border-yellow-500/30"
+                className={`bg-secondary rounded-lg p-4 border ${
+                  absence.status === 'pending' 
+                    ? 'border-yellow-500/30' 
+                    : absence.status === 'approved'
+                    ? 'border-primary/30'
+                    : 'border-destructive/30'
+                }`}
               >
                 <div className="flex items-start justify-between">
                   <div className="space-y-1">
-                    <span className="font-medium text-foreground">
-                      {getTypeLabel(absence.type)}
-                    </span>
+                    <div className="flex items-center gap-3">
+                      <span className="font-medium text-foreground">
+                        {absence.employee?.name || 'Empleado'}
+                      </span>
+                      <NeonBadge variant={getStatusVariant(absence.status)} icon={getStatusIcon(absence.status)}>
+                        {absence.status === 'pending' ? 'Pendiente' : 
+                         absence.status === 'approved' ? 'Aprobada' : 'Rechazada'}
+                      </NeonBadge>
+                    </div>
+                    <p className="text-sm text-primary">
+                      {getTypeLabel(absence.type)} - {absence.days} días
+                    </p>
                     <p className="text-sm text-muted-foreground">
-                      {formatDate(absence.start_date)} - {formatDate(absence.end_date)} ({absence.days} días)
+                      {formatDate(absence.start_date)} - {formatDate(absence.end_date)}
                     </p>
                     {absence.reason && (
-                      <p className="text-sm text-muted-foreground">{absence.reason}</p>
+                      <p className="text-sm text-muted-foreground italic mt-2">"{absence.reason}"</p>
                     )}
                   </div>
-                  <div className="flex gap-2">
-                    <NeonButton size="sm" onClick={() => handleApprove(absence.id)}>
-                      Aprobar
-                    </NeonButton>
-                    <NeonButton size="sm" variant="danger" onClick={() => handleReject(absence.id)}>
-                      Rechazar
-                    </NeonButton>
-                  </div>
+                  {absence.status === 'pending' && (
+                    <div className="flex gap-2 flex-wrap justify-end">
+                      <NeonButton size="sm" onClick={() => handleApprove(absence.id)}>
+                        <Check className="w-4 h-4 mr-1" />
+                        Aprobar
+                      </NeonButton>
+                      <NeonButton size="sm" variant="danger" onClick={() => handleReject(absence.id)}>
+                        <X className="w-4 h-4 mr-1" />
+                        Rechazar
+                      </NeonButton>
+                    </div>
+                  )}
                 </div>
               </div>
             ))}
+
+            {pendingAbsences.filter(a => statusFilter === 'all' || a.status === statusFilter).length === 0 && (
+              <div className="text-center py-8 text-muted-foreground">
+                <p>No hay solicitudes {statusFilter !== 'all' ? `${statusFilter === 'pending' ? 'pendientes' : statusFilter === 'approved' ? 'aprobadas' : 'rechazadas'}` : ''}</p>
+              </div>
+            )}
           </div>
         </NeonCard>
       )}
