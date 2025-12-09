@@ -89,11 +89,23 @@ serve(async (req) => {
     const role = isAdmin ? "admin" : "employee";
     console.log("Final determined role:", role);
 
+    // Build name from firstName + lastName, fallback to name, then email
+    let displayName = "";
+    if (userData.firstName || userData.lastName) {
+      displayName = [userData.firstName, userData.lastName].filter(Boolean).join(" ").trim();
+    } else if (userData.name) {
+      displayName = userData.name;
+    } else if (userData.email) {
+      displayName = userData.email.split("@")[0]; // Use email prefix as fallback
+    }
+    
+    console.log("Display name determined:", displayName);
+
     return new Response(
       JSON.stringify({
         role,
         ghlRole: userData.role || userData.type,
-        name: userData.name || userData.firstName + " " + userData.lastName,
+        name: displayName || "Usuario",
         email: userData.email,
       }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } }

@@ -129,21 +129,32 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (fetchError) throw fetchError;
 
       if (existingEmployee) {
-        // Update role if we got GHL data
-        if (ghlData && ghlData.role !== existingEmployee.role) {
-          const { data: updatedEmployee, error: updateError } = await supabase
-            .from('employees')
-            .update({ 
-              role: ghlData.role,
-              name: ghlData.name || existingEmployee.name,
-              email: ghlData.email || existingEmployee.email
-            })
-            .eq('id', existingEmployee.id)
-            .select()
-            .single();
+        // Update employee data if we got GHL data
+        if (ghlData) {
+          const newName = ghlData.name || existingEmployee.name;
+          const newEmail = ghlData.email || existingEmployee.email;
+          const needsUpdate = 
+            ghlData.role !== existingEmployee.role ||
+            newName !== existingEmployee.name ||
+            newEmail !== existingEmployee.email;
 
-          if (updateError) throw updateError;
-          setEmployee(updatedEmployee as Employee);
+          if (needsUpdate) {
+            const { data: updatedEmployee, error: updateError } = await supabase
+              .from('employees')
+              .update({ 
+                role: ghlData.role,
+                name: newName,
+                email: newEmail
+              })
+              .eq('id', existingEmployee.id)
+              .select()
+              .single();
+
+            if (updateError) throw updateError;
+            setEmployee(updatedEmployee as Employee);
+          } else {
+            setEmployee(existingEmployee as Employee);
+          }
         } else {
           setEmployee(existingEmployee as Employee);
         }
