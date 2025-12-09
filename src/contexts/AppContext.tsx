@@ -29,15 +29,40 @@ interface AppContextType {
   isLoading: boolean;
   isWorking: boolean;
   hasValidParams: boolean;
+  accessToken: string | null;
   refreshEmployee: () => Promise<void>;
   refreshActiveSession: () => Promise<void>;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
+// Function to fetch GHL user role
+async function fetchGHLUserRole(userId: string, accessToken: string): Promise<{
+  role: 'admin' | 'employee';
+  name?: string;
+  email?: string;
+} | null> {
+  try {
+    const response = await supabase.functions.invoke('get-ghl-user-role', {
+      body: { userId, accessToken }
+    });
+
+    if (response.error) {
+      console.error('Error fetching GHL user role:', response.error);
+      return null;
+    }
+
+    return response.data;
+  } catch (error) {
+    console.error('Error calling get-ghl-user-role function:', error);
+    return null;
+  }
+}
+
 export function AppProvider({ children }: { children: ReactNode }) {
   const [locationId, setLocationId] = useState<string | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
+  const [accessToken, setAccessToken] = useState<string | null>(null);
   const [employee, setEmployee] = useState<Employee | null>(null);
   const [activeSession, setActiveSession] = useState<Session | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -47,6 +72,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const params = new URLSearchParams(window.location.search);
     const locId = params.get('locationId');
     const usrId = params.get('userId');
+    
+    // Get OAuth token from URL or sessionStorage
+    const urlToken = params.get('access_token') || params.get('oauth_token');
+    const storedParams = sessionStorage.getItem('oauth_params');
+    let token = urlToken;
+    
+    if (!token && storedParams) {
+      try {
+        const parsed = JSON.parse(storedParams);
+        token = parsed.access_token || parsed.oauth_token || null;
+      } catch (e) {
+        console.error('Error parsing stored OAuth params:', e);
+      }
+    }
+    
+    if (token) {
+      setAccessToken(token);
+    }
     
     // Validate required parameters
     if (locId && usrId) {
@@ -67,6 +110,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!locationId || !userId) return;
 
     try {
+      // If we have an access token, fetch role from GHL API
+      let ghlData: { role: 'admin' | 'employee'; name?: string; email?: string } | null = null;
+      
+      if (accessToken && userId !== 'demo-user') {
+        ghlData = await fetchGHLUserRole(userId, accessToken);
+        console.log('GHL role data:', ghlData);
+      }
+
       // Try to find existing employee
       const { data: existingEmployee, error: fetchError } = await supabase
         .from('employees')
@@ -78,16 +129,34 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (fetchError) throw fetchError;
 
       if (existingEmployee) {
-        setEmployee(existingEmployee as Employee);
+        // Update role if we got GHL data
+        if (ghlData && ghlData.role !== existingEmployee.role) {
+          const { data: updatedEmployee, error: updateError } = await supabase
+            .from('employees')
+            .update({ 
+              role: ghlData.role,
+              name: ghlData.name || existingEmployee.name,
+              email: ghlData.email || existingEmployee.email
+            })
+            .eq('id', existingEmployee.id)
+            .select()
+            .single();
+
+          if (updateError) throw updateError;
+          setEmployee(updatedEmployee as Employee);
+        } else {
+          setEmployee(existingEmployee as Employee);
+        }
       } else {
-        // Create new employee with Nexor naming
+        // Create new employee with GHL data or defaults
         const { data: newEmployee, error: createError } = await supabase
           .from('employees')
           .insert({
             gh_user_id: userId,
             location_id: locationId,
-            name: 'Nexor User',
-            role: 'employee',
+            name: ghlData?.name || 'Nexor User',
+            email: ghlData?.email || null,
+            role: ghlData?.role || 'employee',
             vacation_days: 30
           })
           .select()
@@ -141,6 +210,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         isLoading,
         isWorking: !!activeSession,
         hasValidParams,
+        accessToken,
         refreshEmployee,
         refreshActiveSession,
       }}
