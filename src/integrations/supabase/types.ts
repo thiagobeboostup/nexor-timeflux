@@ -20,10 +20,13 @@ export type Database = {
           days: number
           employee_id: string
           end_date: string
+          end_time: string | null
+          hours_absent: number | null
           id: string
           location_id: string
           reason: string | null
           start_date: string
+          start_time: string | null
           status: Database["public"]["Enums"]["absence_status"]
           type: Database["public"]["Enums"]["absence_type"]
           updated_at: string
@@ -33,10 +36,13 @@ export type Database = {
           days?: number
           employee_id: string
           end_date: string
+          end_time?: string | null
+          hours_absent?: number | null
           id?: string
           location_id: string
           reason?: string | null
           start_date: string
+          start_time?: string | null
           status?: Database["public"]["Enums"]["absence_status"]
           type?: Database["public"]["Enums"]["absence_type"]
           updated_at?: string
@@ -46,10 +52,13 @@ export type Database = {
           days?: number
           employee_id?: string
           end_date?: string
+          end_time?: string | null
+          hours_absent?: number | null
           id?: string
           location_id?: string
           reason?: string | null
           start_date?: string
+          start_time?: string | null
           status?: Database["public"]["Enums"]["absence_status"]
           type?: Database["public"]["Enums"]["absence_type"]
           updated_at?: string
@@ -209,7 +218,7 @@ export type Database = {
     }
     Enums: {
       absence_status: "pending" | "approved" | "rejected"
-      absence_type: "vacation" | "permit" | "other"
+      absence_type: "vacation" | "permit" | "other" | "remote" | "medical"
       app_role: "admin" | "employee"
       session_status: "active" | "completed"
     }
@@ -340,7 +349,7 @@ export const Constants = {
   public: {
     Enums: {
       absence_status: ["pending", "approved", "rejected"],
-      absence_type: ["vacation", "permit", "other"],
+      absence_type: ["vacation", "permit", "other", "remote", "medical"],
       app_role: ["admin", "employee"],
       session_status: ["active", "completed"],
     },

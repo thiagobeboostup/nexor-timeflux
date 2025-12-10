@@ -4,25 +4,48 @@ import { NeonCard } from '@/components/ui/NeonCard';
 import { NeonBadge } from '@/components/ui/NeonBadge';
 import { useApp } from '@/contexts/AppContext';
 import { supabase } from '@/integrations/supabase/client';
-import { ChevronLeft, ChevronRight, Calendar as CalendarIcon } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, Home, Stethoscope, Umbrella, HelpCircle } from 'lucide-react';
 import { format, isSameDay, isWithinInterval, parseISO, startOfMonth, endOfMonth, addMonths, subMonths } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { cn } from '@/lib/utils';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 
 interface AbsenceWithEmployee {
   id: string;
-  type: 'vacation' | 'permit' | 'other';
+  type: 'vacation' | 'permit' | 'other' | 'remote' | 'medical';
   start_date: string;
   end_date: string;
   days: number;
   status: 'pending' | 'approved' | 'rejected';
   reason: string | null;
   employee_id: string;
+  start_time: string | null;
+  end_time: string | null;
+  hours_absent: number | null;
   employee: {
     name: string;
     email: string | null;
   };
 }
+
+// Holidays: Dec 24, 25, 31 and Jan 25
+const HOLIDAYS = [
+  { month: 12, day: 24 },
+  { month: 12, day: 25 },
+  { month: 12, day: 31 },
+  { month: 1, day: 25 },
+];
+
+const isHoliday = (date: Date) => {
+  const month = date.getMonth() + 1;
+  const day = date.getDate();
+  return HOLIDAYS.some(h => h.month === month && h.day === day);
+};
 
 export function AbsenceCalendar() {
   const { locationId, employee } = useApp();
@@ -66,19 +89,41 @@ export function AbsenceCalendar() {
     });
   };
 
+  const getTypeIcon = (type: string, className?: string) => {
+    switch (type) {
+      case 'vacation': return <Umbrella className={cn("w-4 h-4", className)} />;
+      case 'remote': return <Home className={cn("w-4 h-4", className)} />;
+      case 'medical': return <Stethoscope className={cn("w-4 h-4", className)} />;
+      case 'other': return <HelpCircle className={cn("w-4 h-4", className)} />;
+      default: return <CalendarIcon className={cn("w-4 h-4", className)} />;
+    }
+  };
+
   const getTypeColor = (type: string) => {
     switch (type) {
-      case 'vacation': return 'bg-primary/80';
-      case 'permit': return 'bg-yellow-500/80';
-      case 'other': return 'bg-blue-500/80';
-      default: return 'bg-muted';
+      case 'vacation': return 'text-primary';
+      case 'remote': return 'text-cyan-400';
+      case 'medical': return 'text-orange-400';
+      case 'other': return 'text-purple-400';
+      default: return 'text-muted-foreground';
+    }
+  };
+
+  const getTypeBgColor = (type: string) => {
+    switch (type) {
+      case 'vacation': return 'bg-primary/20 border-primary/40';
+      case 'remote': return 'bg-cyan-400/20 border-cyan-400/40';
+      case 'medical': return 'bg-orange-400/20 border-orange-400/40';
+      case 'other': return 'bg-purple-400/20 border-purple-400/40';
+      default: return 'bg-muted border-border';
     }
   };
 
   const getTypeLabel = (type: string) => {
     const labels: Record<string, string> = {
       vacation: 'Vacaciones',
-      permit: 'Permiso',
+      remote: 'Teletrabajo',
+      medical: 'Ausencia médica',
       other: 'Otro'
     };
     return labels[type] || type;
@@ -88,13 +133,39 @@ export function AbsenceCalendar() {
     const dates: Date[] = [];
     const start = parseISO(absence.start_date);
     const end = parseISO(absence.end_date);
-    let current = start;
+    let current = new Date(start);
     while (current <= end) {
       dates.push(new Date(current));
-      current = new Date(current.setDate(current.getDate() + 1));
+      current.setDate(current.getDate() + 1);
     }
     return dates;
   });
+
+  const pendingDates = absences
+    .filter(a => a.status === 'pending')
+    .flatMap(absence => {
+      const dates: Date[] = [];
+      const start = parseISO(absence.start_date);
+      const end = parseISO(absence.end_date);
+      let current = new Date(start);
+      while (current <= end) {
+        dates.push(new Date(current));
+        current.setDate(current.getDate() + 1);
+      }
+      return dates;
+    });
+
+  const holidayDates = (() => {
+    const dates: Date[] = [];
+    const year = currentMonth.getFullYear();
+    HOLIDAYS.forEach(h => {
+      dates.push(new Date(year, h.month - 1, h.day));
+      if (h.month === 1) {
+        dates.push(new Date(year + 1, h.month - 1, h.day));
+      }
+    });
+    return dates;
+  })();
 
   const selectedDateAbsences = selectedDate ? getAbsencesForDate(selectedDate) : [];
 
@@ -105,7 +176,7 @@ export function AbsenceCalendar() {
           <CalendarIcon className="w-5 h-5 text-primary" />
         </div>
         <h2 className="text-xl font-display font-bold text-foreground">
-          Calendario de Ausencias
+          Calendario del Equipo
         </h2>
       </div>
 
@@ -130,21 +201,41 @@ export function AbsenceCalendar() {
             </button>
           </div>
 
+          <style>{`
+            @keyframes blink-pending {
+              0%, 100% { opacity: 1; }
+              50% { opacity: 0.4; }
+            }
+            .pending-day {
+              animation: blink-pending 1.5s ease-in-out infinite;
+            }
+          `}</style>
+
           <Calendar
             mode="single"
             selected={selectedDate}
             onSelect={setSelectedDate}
             month={currentMonth}
             onMonthChange={setCurrentMonth}
+            weekStartsOn={1}
             className="pointer-events-auto"
             modifiers={{
               hasAbsence: datesWithAbsences,
+              pending: pendingDates,
+              holiday: holidayDates,
             }}
             modifiersStyles={{
               hasAbsence: {
-                backgroundColor: 'hsl(var(--primary) / 0.2)',
+                backgroundColor: 'hsl(var(--primary) / 0.15)',
                 borderRadius: '50%',
               },
+              holiday: {
+                backgroundColor: 'hsl(0 70% 50% / 0.2)',
+                borderRadius: '50%',
+              },
+            }}
+            modifiersClassNames={{
+              pending: 'pending-day',
             }}
             classNames={{
               months: "flex flex-col",
@@ -174,16 +265,24 @@ export function AbsenceCalendar() {
           {/* Legend */}
           <div className="flex flex-wrap gap-4 mt-4 text-sm">
             <div className="flex items-center gap-2">
-              <div className="w-3 h-3 rounded-full bg-primary/80" />
+              <Umbrella className="w-4 h-4 text-primary" />
               <span className="text-muted-foreground">Vacaciones</span>
             </div>
             <div className="flex items-center gap-2">
-              <div className="w-3 h-3 rounded-full bg-yellow-500/80" />
-              <span className="text-muted-foreground">Permiso</span>
+              <Home className="w-4 h-4 text-cyan-400" />
+              <span className="text-muted-foreground">Teletrabajo</span>
             </div>
             <div className="flex items-center gap-2">
-              <div className="w-3 h-3 rounded-full bg-blue-500/80" />
+              <Stethoscope className="w-4 h-4 text-orange-400" />
+              <span className="text-muted-foreground">Médico</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <HelpCircle className="w-4 h-4 text-purple-400" />
               <span className="text-muted-foreground">Otro</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <div className="w-4 h-4 rounded-full bg-destructive/30" />
+              <span className="text-muted-foreground">Festivo</span>
             </div>
           </div>
         </div>
@@ -194,39 +293,60 @@ export function AbsenceCalendar() {
             <>
               <h3 className="font-display font-bold text-foreground mb-4 capitalize">
                 {format(selectedDate, "EEEE, d 'de' MMMM", { locale: es })}
+                {isHoliday(selectedDate) && (
+                  <span className="ml-2 text-destructive text-sm">(Festivo)</span>
+                )}
               </h3>
               
               {selectedDateAbsences.length > 0 ? (
                 <div className="space-y-3">
-                  {selectedDateAbsences.map((absence) => (
-                    <div
-                      key={absence.id}
-                      className={cn(
-                        "p-3 rounded-lg border-l-4",
-                        absence.type === 'vacation' ? 'border-l-primary bg-primary/10' :
-                        absence.type === 'permit' ? 'border-l-yellow-500 bg-yellow-500/10' :
-                        'border-l-blue-500 bg-blue-500/10'
-                      )}
-                    >
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="font-medium text-foreground">
-                          {isAdmin ? absence.employee.name : (absence.employee_id === employee?.id ? 'Tú' : absence.employee.name)}
-                        </span>
-                        <NeonBadge variant={absence.status === 'approved' ? 'success' : 'warning'}>
-                          {absence.status === 'approved' ? 'Aprobada' : 'Pendiente'}
-                        </NeonBadge>
-                      </div>
-                      <p className="text-sm text-primary">
-                        {getTypeLabel(absence.type)}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {format(parseISO(absence.start_date), 'dd/MM')} - {format(parseISO(absence.end_date), 'dd/MM')} ({absence.days} días)
-                      </p>
-                      {absence.reason && (
-                        <p className="text-xs text-muted-foreground mt-1 italic">"{absence.reason}"</p>
-                      )}
-                    </div>
-                  ))}
+                  <TooltipProvider>
+                    {selectedDateAbsences.map((absence) => (
+                      <Tooltip key={absence.id}>
+                        <TooltipTrigger asChild>
+                          <div
+                            className={cn(
+                              "p-3 rounded-lg border-l-4 cursor-pointer transition-all",
+                              absence.status === 'pending' && 'animate-pulse',
+                              absence.type === 'vacation' ? 'border-l-primary bg-primary/10' :
+                              absence.type === 'remote' ? 'border-l-cyan-400 bg-cyan-400/10' :
+                              absence.type === 'medical' ? 'border-l-orange-400 bg-orange-400/10' :
+                              'border-l-purple-400 bg-purple-400/10'
+                            )}
+                          >
+                            <div className="flex items-center justify-between mb-1">
+                              <div className="flex items-center gap-2">
+                                {getTypeIcon(absence.type, getTypeColor(absence.type))}
+                                <span className="font-medium text-foreground">
+                                  {isAdmin ? absence.employee.name : (absence.employee_id === employee?.id ? 'Tú' : absence.employee.name)}
+                                </span>
+                              </div>
+                              <NeonBadge variant={absence.status === 'approved' ? 'success' : 'warning'}>
+                                {absence.status === 'approved' ? 'Aprobada' : 'Pendiente'}
+                              </NeonBadge>
+                            </div>
+                            <p className={cn("text-sm", getTypeColor(absence.type))}>
+                              {getTypeLabel(absence.type)}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              {format(parseISO(absence.start_date), 'dd/MM')} - {format(parseISO(absence.end_date), 'dd/MM')} ({absence.days} días)
+                            </p>
+                            {absence.reason && (
+                              <p className="text-xs text-muted-foreground mt-1 italic">"{absence.reason}"</p>
+                            )}
+                          </div>
+                        </TooltipTrigger>
+                        {absence.type === 'medical' && absence.start_time && (
+                          <TooltipContent className="bg-card border-border">
+                            <p className="text-sm">
+                              <span className="font-semibold">Horario ausente:</span> {absence.start_time} - {absence.end_time || '?'}
+                              {absence.hours_absent && <span> ({absence.hours_absent}h)</span>}
+                            </p>
+                          </TooltipContent>
+                        )}
+                      </Tooltip>
+                    ))}
+                  </TooltipProvider>
                 </div>
               ) : (
                 <div className="flex flex-col items-center justify-center h-48 text-muted-foreground">

@@ -15,7 +15,7 @@
     --popover: 0 0% 4%;
     --popover-foreground: 0 0% 100%;
 
-    --primary: 76 100% 50%;
+    --primary: 76 70% 45%;
     --primary-foreground: 0 0% 0%;
 
     --secondary: 0 0% 8%;
@@ -24,7 +24,7 @@
     --muted: 0 0% 12%;
     --muted-foreground: 0 0% 60%;
 
-    --accent: 76 100% 50%;
+    --accent: 76 70% 45%;
     --accent-foreground: 0 0% 0%;
 
     --destructive: 0 70% 50%;
@@ -32,14 +32,14 @@
 
     --border: 0 0% 15%;
     --input: 0 0% 12%;
-    --ring: 76 100% 50%;
+    --ring: 76 70% 45%;
 
     --radius: 0.75rem;
 
-    --neon: 76 100% 50%;
-    --neon-glow: 0 0 10px hsl(76 100% 50%), 0 0 20px hsl(76 100% 50% / 0.5), 0 0 40px hsl(76 100% 50% / 0.3);
-    --neon-glow-soft: 0 0 8px hsl(76 100% 50% / 0.4);
-    --neon-glow-intense: 0 0 15px hsl(76 100% 50%), 0 0 30px hsl(76 100% 50% / 0.6), 0 0 60px hsl(76 100% 50% / 0.4);
+    --neon: 76 70% 45%;
+    --neon-glow: 0 0 8px hsl(76 70% 45%), 0 0 16px hsl(76 70% 45% / 0.4), 0 0 32px hsl(76 70% 45% / 0.2);
+    --neon-glow-soft: 0 0 6px hsl(76 70% 45% / 0.3);
+    --neon-glow-intense: 0 0 12px hsl(76 70% 45%), 0 0 24px hsl(76 70% 45% / 0.5), 0 0 48px hsl(76 70% 45% / 0.3);
 
     --sidebar-background: 0 0% 2%;
     --sidebar-foreground: 0 0% 100%;
@@ -58,19 +58,19 @@
     --card-foreground: 0 0% 100%;
     --popover: 0 0% 4%;
     --popover-foreground: 0 0% 100%;
-    --primary: 76 100% 50%;
+    --primary: 76 70% 45%;
     --primary-foreground: 0 0% 0%;
     --secondary: 0 0% 8%;
     --secondary-foreground: 0 0% 100%;
     --muted: 0 0% 12%;
     --muted-foreground: 0 0% 60%;
-    --accent: 76 100% 50%;
+    --accent: 76 70% 45%;
     --accent-foreground: 0 0% 0%;
     --destructive: 0 70% 50%;
     --destructive-foreground: 0 0% 100%;
     --border: 0 0% 15%;
     --input: 0 0% 12%;
-    --ring: 76 100% 50%;
+    --ring: 76 70% 45%;
   }
 }
 

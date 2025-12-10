@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Plus, Calendar, Clock, Check, X, AlertCircle } from 'lucide-react';
+import { Plus, Calendar, Clock, Check, X, AlertCircle, Home, Stethoscope, Umbrella, HelpCircle } from 'lucide-react';
 import { useApp } from '@/contexts/AppContext';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from '@/hooks/use-toast';
@@ -25,10 +25,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { cn } from '@/lib/utils';
+
+type AbsenceType = 'vacation' | 'remote' | 'medical' | 'other';
 
 interface Absence {
   id: string;
-  type: 'vacation' | 'permit' | 'other';
+  type: AbsenceType;
   start_date: string;
   end_date: string;
   days: number;
@@ -36,11 +39,47 @@ interface Absence {
   reason: string | null;
   created_at: string;
   employee_id: string;
+  start_time: string | null;
+  end_time: string | null;
+  hours_absent: number | null;
   employee?: {
     name: string;
     email: string | null;
   };
 }
+
+// Holidays: Dec 24, 25, 31 and Jan 25
+const HOLIDAYS = [
+  { month: 12, day: 24 },
+  { month: 12, day: 25 },
+  { month: 12, day: 31 },
+  { month: 1, day: 25 },
+];
+
+const isHoliday = (date: Date) => {
+  const month = date.getMonth() + 1;
+  const day = date.getDate();
+  return HOLIDAYS.some(h => h.month === month && h.day === day);
+};
+
+// Calculate working days excluding weekends and holidays
+const calculateWorkingDays = (startDate: string, endDate: string): number => {
+  const start = new Date(startDate);
+  const end = new Date(endDate);
+  let count = 0;
+  const current = new Date(start);
+  
+  while (current <= end) {
+    const dayOfWeek = current.getDay();
+    // Skip weekends (0 = Sunday, 6 = Saturday) and holidays
+    if (dayOfWeek !== 0 && dayOfWeek !== 6 && !isHoliday(current)) {
+      count++;
+    }
+    current.setDate(current.getDate() + 1);
+  }
+  
+  return count;
+};
 
 export default function Absences() {
   const { employee, locationId } = useApp();
@@ -50,12 +89,15 @@ export default function Absences() {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [formData, setFormData] = useState({
-    type: 'vacation' as 'vacation' | 'permit' | 'other',
+    type: 'vacation' as AbsenceType,
     start_date: '',
     end_date: '',
-    reason: ''
+    reason: '',
+    start_time: '',
+    hours_absent: ''
   });
   const [dateError, setDateError] = useState('');
+  const [vacationError, setVacationError] = useState('');
 
   const isAdmin = employee?.role === 'admin';
 
@@ -119,29 +161,138 @@ export default function Absences() {
     return true;
   };
 
+  const validateVacationRules = (start: string, end: string, days: number): string | null => {
+    if (formData.type !== 'vacation') return null;
+    
+    const startDate = new Date(start);
+    const endDate = new Date(end);
+    const startMonth = startDate.getMonth() + 1;
+    const endMonth = endDate.getMonth() + 1;
+    const startYear = startDate.getFullYear();
+    const endYear = endDate.getFullYear();
+    
+    // Get all approved vacation absences for this employee
+    const approvedVacations = absences.filter(
+      a => a.type === 'vacation' && a.status === 'approved'
+    );
+
+    // Rule 1: Max 13 days between January-June
+    const janJunVacations = approvedVacations.filter(a => {
+      const aStart = new Date(a.start_date);
+      const aMonth = aStart.getMonth() + 1;
+      return aMonth >= 1 && aMonth <= 6;
+    });
+    const janJunDays = janJunVacations.reduce((sum, a) => sum + a.days, 0);
+    
+    if (startMonth >= 1 && startMonth <= 6) {
+      const newTotal = janJunDays + days;
+      if (newTotal > 13) {
+        return `No puedes coger más de 13 días entre enero y junio. Ya tienes ${janJunDays} días aprobados.`;
+      }
+    }
+
+    // Rule 2: Max 13 days between September-December
+    const sepDecVacations = approvedVacations.filter(a => {
+      const aStart = new Date(a.start_date);
+      const aMonth = aStart.getMonth() + 1;
+      return aMonth >= 9 && aMonth <= 12;
+    });
+    const sepDecDays = sepDecVacations.reduce((sum, a) => sum + a.days, 0);
+    
+    if (startMonth >= 9 && startMonth <= 12) {
+      const newTotal = sepDecDays + days;
+      if (newTotal > 13) {
+        return `No puedes coger más de 13 días entre septiembre y diciembre. Ya tienes ${sepDecDays} días aprobados.`;
+      }
+    }
+
+    // Rule 3: Max 23 days between Jan 1 of current year and Jan 15 of next year
+    const currentYear = new Date().getFullYear();
+    const periodStart = new Date(currentYear, 0, 1);
+    const periodEnd = new Date(currentYear + 1, 0, 15);
+    
+    const periodVacations = approvedVacations.filter(a => {
+      const aStart = new Date(a.start_date);
+      return aStart >= periodStart && aStart <= periodEnd;
+    });
+    const periodDays = periodVacations.reduce((sum, a) => sum + a.days, 0);
+    
+    if (startDate >= periodStart && startDate <= periodEnd) {
+      const newTotal = periodDays + days;
+      if (newTotal > 23) {
+        return `No puedes coger más de 23 días entre el 1 de enero de ${currentYear} y el 15 de enero de ${currentYear + 1}. Ya tienes ${periodDays} días aprobados.`;
+      }
+    }
+
+    return null;
+  };
+
+  const calculateEndTime = (startTime: string, hours: string): string => {
+    if (!startTime || !hours) return '';
+    const [h, m] = startTime.split(':').map(Number);
+    const hoursNum = parseFloat(hours);
+    const totalMinutes = h * 60 + m + hoursNum * 60;
+    const endH = Math.floor(totalMinutes / 60) % 24;
+    const endM = Math.round(totalMinutes % 60);
+    return `${endH.toString().padStart(2, '0')}:${endM.toString().padStart(2, '0')}`;
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!employee || !locationId) return;
     
     if (!validateDates(formData.start_date, formData.end_date)) return;
     
+    // Validate reason is required for "other" type
+    if (formData.type === 'other' && !formData.reason.trim()) {
+      toast({
+        title: "Error",
+        description: "El motivo es obligatorio para el tipo 'Otro'",
+        variant: "destructive"
+      });
+      return;
+    }
+
+    const days = calculateWorkingDays(formData.start_date, formData.end_date);
+    
+    // Validate vacation rules
+    const vacationError = validateVacationRules(formData.start_date, formData.end_date, days);
+    if (vacationError) {
+      setVacationError(vacationError);
+      toast({
+        title: "Error",
+        description: vacationError,
+        variant: "destructive"
+      });
+      return;
+    }
+    
     setIsLoading(true);
 
     try {
-      const days = calculateDaysBetween(formData.start_date, formData.end_date);
+      const insertData: any = {
+        employee_id: employee.id,
+        location_id: locationId,
+        type: formData.type,
+        start_date: formData.start_date,
+        end_date: formData.end_date,
+        days,
+        reason: formData.reason || null,
+        status: 'pending'
+      };
+
+      // Add medical-specific fields
+      if (formData.type === 'medical') {
+        insertData.start_time = formData.start_time || null;
+        insertData.hours_absent = formData.hours_absent ? parseFloat(formData.hours_absent) : null;
+        insertData.end_time = formData.start_time && formData.hours_absent 
+          ? calculateEndTime(formData.start_time, formData.hours_absent) 
+          : null;
+      }
 
       const { error } = await supabase
         .from('absences')
-        .insert({
-          employee_id: employee.id,
-          location_id: locationId,
-          type: formData.type,
-          start_date: formData.start_date,
-          end_date: formData.end_date,
-          days,
-          reason: formData.reason || null,
-          status: 'pending'
-        });
+        .insert(insertData);
 
       if (error) throw error;
 
@@ -151,7 +302,8 @@ export default function Absences() {
       });
 
       setIsDialogOpen(false);
-      setFormData({ type: 'vacation', start_date: '', end_date: '', reason: '' });
+      setFormData({ type: 'vacation', start_date: '', end_date: '', reason: '', start_time: '', hours_absent: '' });
+      setVacationError('');
       fetchAbsences();
     } catch (error) {
       console.error('Error creating absence:', error);
@@ -199,13 +351,34 @@ export default function Absences() {
     }
   };
 
+  const getTypeIcon = (type: string) => {
+    switch (type) {
+      case 'vacation': return <Umbrella className="w-4 h-4" />;
+      case 'remote': return <Home className="w-4 h-4" />;
+      case 'medical': return <Stethoscope className="w-4 h-4" />;
+      case 'other': return <HelpCircle className="w-4 h-4" />;
+      default: return <Calendar className="w-4 h-4" />;
+    }
+  };
+
   const getTypeLabel = (type: string) => {
     const labels: Record<string, string> = {
       vacation: 'Vacaciones',
-      permit: 'Permiso',
+      remote: 'Teletrabajo',
+      medical: 'Ausencia médica',
       other: 'Otro'
     };
     return labels[type] || type;
+  };
+
+  const getTypeColor = (type: string) => {
+    switch (type) {
+      case 'vacation': return 'text-primary';
+      case 'remote': return 'text-cyan-400';
+      case 'medical': return 'text-orange-400';
+      case 'other': return 'text-purple-400';
+      default: return 'text-muted-foreground';
+    }
   };
 
   const getStatusIcon = (status: string) => {
@@ -245,7 +418,7 @@ export default function Absences() {
               Nueva Solicitud
             </NeonButton>
           </DialogTrigger>
-          <DialogContent className="bg-card border-border">
+          <DialogContent className="bg-card border-border max-h-[90vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle className="font-display text-xl neon-text">
                 Nueva Solicitud de Ausencia
@@ -256,17 +429,39 @@ export default function Absences() {
                 <Label htmlFor="type">Tipo de ausencia</Label>
                 <Select
                   value={formData.type}
-                  onValueChange={(value: 'vacation' | 'permit' | 'other') => 
-                    setFormData(prev => ({ ...prev, type: value }))
-                  }
+                  onValueChange={(value: AbsenceType) => {
+                    setFormData(prev => ({ ...prev, type: value }));
+                    setVacationError('');
+                  }}
                 >
                   <SelectTrigger className="bg-secondary border-border">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent className="bg-card border-border">
-                    <SelectItem value="vacation">Vacaciones</SelectItem>
-                    <SelectItem value="permit">Permiso</SelectItem>
-                    <SelectItem value="other">Otro</SelectItem>
+                    <SelectItem value="vacation">
+                      <div className="flex items-center gap-2">
+                        <Umbrella className="w-4 h-4 text-primary" />
+                        Vacaciones
+                      </div>
+                    </SelectItem>
+                    <SelectItem value="remote">
+                      <div className="flex items-center gap-2">
+                        <Home className="w-4 h-4 text-cyan-400" />
+                        Teletrabajo
+                      </div>
+                    </SelectItem>
+                    <SelectItem value="medical">
+                      <div className="flex items-center gap-2">
+                        <Stethoscope className="w-4 h-4 text-orange-400" />
+                        Ausencia por médico
+                      </div>
+                    </SelectItem>
+                    <SelectItem value="other">
+                      <div className="flex items-center gap-2">
+                        <HelpCircle className="w-4 h-4 text-purple-400" />
+                        Otro
+                      </div>
+                    </SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -281,6 +476,7 @@ export default function Absences() {
                     onChange={(e) => {
                       setFormData(prev => ({ ...prev, start_date: e.target.value }));
                       validateDates(e.target.value, formData.end_date);
+                      setVacationError('');
                     }}
                     required
                     className="bg-secondary border-border"
@@ -295,6 +491,7 @@ export default function Absences() {
                     onChange={(e) => {
                       setFormData(prev => ({ ...prev, end_date: e.target.value }));
                       validateDates(formData.start_date, e.target.value);
+                      setVacationError('');
                     }}
                     required
                     className="bg-secondary border-border"
@@ -306,22 +503,80 @@ export default function Absences() {
                 <p className="text-destructive text-sm">{dateError}</p>
               )}
 
+              {vacationError && (
+                <p className="text-destructive text-sm">{vacationError}</p>
+              )}
+
               {formData.start_date && formData.end_date && !dateError && (
                 <p className="text-sm text-muted-foreground">
-                  Total: <span className="neon-text font-bold">{calculateDaysBetween(formData.start_date, formData.end_date)} días</span>
+                  Total: <span className="neon-text font-bold">{calculateWorkingDays(formData.start_date, formData.end_date)} días laborables</span>
                 </p>
               )}
 
+              {/* Medical-specific fields */}
+              {formData.type === 'medical' && (
+                <div className="space-y-4 p-4 rounded-lg bg-orange-400/10 border border-orange-400/30">
+                  <p className="text-sm text-orange-400 font-medium">Información de ausencia médica</p>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="start_time">Hora de inicio</Label>
+                      <Input
+                        id="start_time"
+                        type="time"
+                        value={formData.start_time}
+                        onChange={(e) => setFormData(prev => ({ ...prev, start_time: e.target.value }))}
+                        className="bg-secondary border-border"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="hours_absent">Horas de ausencia</Label>
+                      <Input
+                        id="hours_absent"
+                        type="number"
+                        step="0.5"
+                        min="0.5"
+                        max="8"
+                        value={formData.hours_absent}
+                        onChange={(e) => setFormData(prev => ({ ...prev, hours_absent: e.target.value }))}
+                        placeholder="Ej: 2.5"
+                        className="bg-secondary border-border"
+                      />
+                    </div>
+                  </div>
+                  {formData.start_time && formData.hours_absent && (
+                    <p className="text-sm text-muted-foreground">
+                      Hora estimada de fin: <span className="text-orange-400 font-bold">
+                        {calculateEndTime(formData.start_time, formData.hours_absent)}
+                      </span>
+                    </p>
+                  )}
+                </div>
+              )}
+
               <div className="space-y-2">
-                <Label htmlFor="reason">Motivo</Label>
+                <Label htmlFor="reason">
+                  Motivo {formData.type === 'other' ? <span className="text-destructive">*</span> : '(opcional)'}
+                </Label>
                 <Textarea
                   id="reason"
                   value={formData.reason}
                   onChange={(e) => setFormData(prev => ({ ...prev, reason: e.target.value }))}
-                  placeholder="Describe el motivo de tu solicitud..."
+                  placeholder={formData.type === 'other' ? "Describe el motivo de tu solicitud (obligatorio)..." : "Describe el motivo de tu solicitud..."}
                   className="bg-secondary border-border min-h-[100px]"
+                  required={formData.type === 'other'}
                 />
               </div>
+
+              {/* Vacation rules info */}
+              {formData.type === 'vacation' && (
+                <div className="p-3 rounded-lg bg-primary/10 border border-primary/30 text-sm text-muted-foreground space-y-1">
+                  <p className="font-medium text-primary">Reglas de vacaciones:</p>
+                  <p>• Máx. 13 días entre enero y junio</p>
+                  <p>• Máx. 13 días entre septiembre y diciembre</p>
+                  <p>• Máx. 23 días anuales (1 ene - 15 ene del año siguiente)</p>
+                  <p>• Festivos: 24, 25 y 31 de diciembre, 25 de enero</p>
+                </div>
+              )}
 
               <div className="flex justify-end gap-3 pt-4">
                 <NeonButton
@@ -412,17 +667,21 @@ export default function Absences() {
               .map((absence) => (
               <div
                 key={absence.id}
-                className={`bg-secondary rounded-lg p-4 border ${
+                className={cn(
+                  "bg-secondary rounded-lg p-4 border",
                   absence.status === 'pending' 
                     ? 'border-yellow-500/30' 
                     : absence.status === 'approved'
                     ? 'border-primary/30'
                     : 'border-destructive/30'
-                }`}
+                )}
               >
                 <div className="flex items-start justify-between">
                   <div className="space-y-1">
                     <div className="flex items-center gap-3">
+                      <span className={cn("", getTypeColor(absence.type))}>
+                        {getTypeIcon(absence.type)}
+                      </span>
                       <span className="font-medium text-foreground">
                         {absence.employee?.name || 'Empleado'}
                       </span>
@@ -431,12 +690,17 @@ export default function Absences() {
                          absence.status === 'approved' ? 'Aprobada' : 'Rechazada'}
                       </NeonBadge>
                     </div>
-                    <p className="text-sm text-primary">
+                    <p className={cn("text-sm", getTypeColor(absence.type))}>
                       {getTypeLabel(absence.type)} - {absence.days} días
                     </p>
                     <p className="text-sm text-muted-foreground">
                       {formatDate(absence.start_date)} - {formatDate(absence.end_date)}
                     </p>
+                    {absence.type === 'medical' && absence.start_time && (
+                      <p className="text-sm text-orange-400">
+                        Horario: {absence.start_time} - {absence.end_time || '?'} ({absence.hours_absent}h)
+                      </p>
+                    )}
                     {absence.reason && (
                       <p className="text-sm text-muted-foreground italic mt-2">"{absence.reason}"</p>
                     )}
@@ -481,12 +745,22 @@ export default function Absences() {
           {absences.map((absence) => (
             <div
               key={absence.id}
-              className="bg-secondary rounded-lg p-4 border border-border hover:border-primary/30 transition-colors"
+              className={cn(
+                "bg-secondary rounded-lg p-4 border",
+                absence.status === 'pending' 
+                  ? 'border-yellow-500/30' 
+                  : absence.status === 'approved'
+                  ? 'border-primary/30'
+                  : 'border-destructive/30'
+              )}
             >
               <div className="flex items-start justify-between">
                 <div className="space-y-1">
-                  <div className="flex items-center gap-3">
-                    <span className="font-medium text-foreground">
+                  <div className="flex items-center gap-2">
+                    <span className={cn("", getTypeColor(absence.type))}>
+                      {getTypeIcon(absence.type)}
+                    </span>
+                    <span className={cn("font-medium", getTypeColor(absence.type))}>
                       {getTypeLabel(absence.type)}
                     </span>
                     <NeonBadge variant={getStatusVariant(absence.status)} icon={getStatusIcon(absence.status)}>
@@ -497,22 +771,26 @@ export default function Absences() {
                   <p className="text-sm text-muted-foreground">
                     {formatDate(absence.start_date)} - {formatDate(absence.end_date)}
                   </p>
-                  {absence.reason && (
-                    <p className="text-sm text-muted-foreground mt-2">{absence.reason}</p>
+                  <p className="text-sm text-muted-foreground">
+                    {absence.days} días
+                  </p>
+                  {absence.type === 'medical' && absence.start_time && (
+                    <p className="text-sm text-orange-400">
+                      Horario: {absence.start_time} - {absence.end_time || '?'} ({absence.hours_absent}h)
+                    </p>
                   )}
-                </div>
-                <div className="text-right">
-                  <p className="text-2xl font-display font-bold neon-text">{absence.days}</p>
-                  <p className="text-xs text-muted-foreground">días</p>
+                  {absence.reason && (
+                    <p className="text-sm text-muted-foreground italic">"{absence.reason}"</p>
+                  )}
                 </div>
               </div>
             </div>
           ))}
 
           {absences.length === 0 && (
-            <div className="text-center py-12 text-muted-foreground">
-              <AlertCircle className="w-12 h-12 mx-auto mb-4 opacity-50" />
-              <p>No hay solicitudes registradas</p>
+            <div className="text-center py-8 text-muted-foreground">
+              <Calendar className="w-12 h-12 mx-auto mb-2 opacity-30" />
+              <p>No tienes solicitudes de ausencia</p>
             </div>
           )}
         </div>
