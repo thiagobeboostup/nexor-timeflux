@@ -84,7 +84,7 @@ const calculateWorkingDays = (startDate: string, endDate: string): number => {
 export default function Absences() {
   const { employee, locationId } = useApp();
   const [absences, setAbsences] = useState<Absence[]>([]);
-  const [pendingAbsences, setPendingAbsences] = useState<Absence[]>([]);
+  const [allLocationAbsences, setAllLocationAbsences] = useState<Absence[]>([]);
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('pending');
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -100,6 +100,12 @@ export default function Absences() {
   const [vacationError, setVacationError] = useState('');
 
   const isAdmin = employee?.role === 'admin';
+
+  // Calculate remaining vacation days (23 - approved vacation days)
+  const approvedVacationDays = absences
+    .filter(a => a.type === 'vacation' && a.status === 'approved')
+    .reduce((sum, a) => sum + a.days, 0);
+  const remainingVacationDays = 23 - approvedVacationDays;
 
   const stats = {
     pending: absences.filter(a => a.status === 'pending').length,
@@ -123,22 +129,20 @@ export default function Absences() {
 
     setAbsences((userAbsences as Absence[]) || []);
 
-    // If admin, fetch ALL location absences with employee info
-    if (isAdmin) {
-      const { data: locationAbsences } = await supabase
-        .from('absences')
-        .select(`
-          *,
-          employee:employees!absences_employee_id_fkey (
-            name,
-            email
-          )
-        `)
-        .eq('location_id', locationId)
-        .order('created_at', { ascending: false });
+    // Fetch ALL location absences with employee info for everyone (not just admins)
+    const { data: locationAbsences } = await supabase
+      .from('absences')
+      .select(`
+        *,
+        employee:employees!absences_employee_id_fkey (
+          name,
+          email
+        )
+      `)
+      .eq('location_id', locationId)
+      .order('created_at', { ascending: false });
 
-      setPendingAbsences((locationAbsences as Absence[]) || []);
-    }
+    setAllLocationAbsences((locationAbsences as Absence[]) || []);
   };
 
   const validateDates = (start: string, end: string) => {
@@ -596,7 +600,17 @@ export default function Absences() {
       </div>
 
       {/* Stats Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+        <NeonCard className="flex items-center gap-4">
+          <div className="w-12 h-12 rounded-lg bg-primary/10 flex items-center justify-center border border-primary/30">
+            <Umbrella className="w-6 h-6 text-primary" />
+          </div>
+          <div>
+            <p className="text-sm text-muted-foreground">Vacaciones disponibles</p>
+            <p className="text-2xl font-display font-bold neon-text">{remainingVacationDays} días</p>
+          </div>
+        </NeonCard>
+
         <NeonCard className="flex items-center gap-4">
           <div className="w-12 h-12 rounded-lg bg-yellow-500/10 flex items-center justify-center border border-yellow-500/30">
             <Clock className="w-6 h-6 text-yellow-500" />
@@ -662,7 +676,7 @@ export default function Absences() {
           </div>
 
           <div className="space-y-4">
-            {pendingAbsences
+            {allLocationAbsences
               .filter(a => statusFilter === 'all' || a.status === statusFilter)
               .map((absence) => (
               <div
@@ -721,9 +735,72 @@ export default function Absences() {
               </div>
             ))}
 
-            {pendingAbsences.filter(a => statusFilter === 'all' || a.status === statusFilter).length === 0 && (
+            {allLocationAbsences.filter(a => statusFilter === 'all' || a.status === statusFilter).length === 0 && (
               <div className="text-center py-8 text-muted-foreground">
                 <p>No hay solicitudes {statusFilter !== 'all' ? `${statusFilter === 'pending' ? 'pendientes' : statusFilter === 'approved' ? 'aprobadas' : 'rechazadas'}` : ''}</p>
+              </div>
+            )}
+          </div>
+        </NeonCard>
+      )}
+
+      {/* Team Absences (visible to all) */}
+      {!isAdmin && (
+        <NeonCard>
+          <div className="flex items-center gap-3 mb-6">
+            <div className="w-10 h-10 rounded-lg bg-cyan-500/10 flex items-center justify-center border border-cyan-500/30">
+              <AlertCircle className="w-5 h-5 text-cyan-500" />
+            </div>
+            <h2 className="text-xl font-display font-bold text-foreground">
+              Ausencias del Equipo
+            </h2>
+          </div>
+
+          <div className="space-y-4">
+            {allLocationAbsences
+              .filter(a => a.status === 'approved' || a.status === 'pending')
+              .map((absence) => (
+              <div
+                key={absence.id}
+                className={cn(
+                  "bg-secondary rounded-lg p-4 border",
+                  absence.status === 'pending' 
+                    ? 'border-yellow-500/30' 
+                    : 'border-primary/30'
+                )}
+              >
+                <div className="flex items-start justify-between">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-3">
+                      <span className={cn("", getTypeColor(absence.type))}>
+                        {getTypeIcon(absence.type)}
+                      </span>
+                      <span className="font-medium text-foreground">
+                        {absence.employee?.name || 'Empleado'}
+                      </span>
+                      <NeonBadge variant={getStatusVariant(absence.status)} icon={getStatusIcon(absence.status)}>
+                        {absence.status === 'pending' ? 'Pendiente' : 'Aprobada'}
+                      </NeonBadge>
+                    </div>
+                    <p className={cn("text-sm", getTypeColor(absence.type))}>
+                      {getTypeLabel(absence.type)} - {absence.days} días
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                      {formatDate(absence.start_date)} - {formatDate(absence.end_date)}
+                    </p>
+                    {absence.type === 'medical' && absence.start_time && (
+                      <p className="text-sm text-orange-400">
+                        Horario: {absence.start_time} - {absence.end_time || '?'} ({absence.hours_absent}h)
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ))}
+
+            {allLocationAbsences.filter(a => a.status === 'approved' || a.status === 'pending').length === 0 && (
+              <div className="text-center py-8 text-muted-foreground">
+                <p>No hay ausencias del equipo</p>
               </div>
             )}
           </div>
@@ -737,7 +814,7 @@ export default function Absences() {
             <Calendar className="w-5 h-5 text-primary" />
           </div>
           <h2 className="text-xl font-display font-bold text-foreground">
-            Historial de Solicitudes
+            Mis Solicitudes
           </h2>
         </div>
 
