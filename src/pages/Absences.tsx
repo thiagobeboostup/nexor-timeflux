@@ -117,6 +117,42 @@ export default function Absences() {
     if (employee) fetchAbsences();
   }, [employee]);
 
+  // Real-time subscription for absences (especially for admins)
+  useEffect(() => {
+    if (!employee || !locationId) return;
+
+    const channel = supabase
+      .channel('absences-realtime')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'absences',
+          filter: `location_id=eq.${locationId}`
+        },
+        (payload) => {
+          console.log('Realtime absence update:', payload);
+          
+          // Show toast notification for admins on new requests
+          if (isAdmin && payload.eventType === 'INSERT') {
+            toast({
+              title: "Nueva solicitud de ausencia",
+              description: "Se ha recibido una nueva solicitud",
+            });
+          }
+          
+          // Refresh the absences list
+          fetchAbsences();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [employee, locationId, isAdmin]);
+
   const fetchAbsences = async () => {
     if (!employee || !locationId) return;
 
