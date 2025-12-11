@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Users, Settings, Edit2, Save, X } from 'lucide-react';
+import { Users, Settings, Edit2, Save, X, Clock, Check, AlertCircle, Umbrella, Home, Stethoscope, HelpCircle, Calendar } from 'lucide-react';
 import { useApp } from '@/contexts/AppContext';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from '@/hooks/use-toast';
@@ -8,6 +8,8 @@ import { NeonButton } from '@/components/ui/NeonButton';
 import { NeonBadge } from '@/components/ui/NeonBadge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { formatDate } from '@/lib/dateUtils';
+import { cn } from '@/lib/utils';
 import {
   Select,
   SelectContent,
@@ -31,10 +33,31 @@ interface LocationSettings {
   vacation_days_default: number;
 }
 
+interface Absence {
+  id: string;
+  type: 'vacation' | 'remote' | 'medical' | 'other';
+  start_date: string;
+  end_date: string;
+  days: number;
+  status: 'pending' | 'approved' | 'rejected';
+  reason: string | null;
+  created_at: string;
+  employee_id: string;
+  start_time: string | null;
+  end_time: string | null;
+  hours_absent: number | null;
+  employee?: {
+    name: string;
+    email: string | null;
+  };
+}
+
 export default function Admin() {
   const { employee, locationId, refreshEmployee } = useApp();
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [settings, setSettings] = useState<LocationSettings | null>(null);
+  const [absences, setAbsences] = useState<Absence[]>([]);
+  const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('pending');
   const [editingEmployee, setEditingEmployee] = useState<string | null>(null);
   const [editForm, setEditForm] = useState({ vacation_days: 0, role: 'employee' as 'admin' | 'employee' });
   const [isLoading, setIsLoading] = useState(false);
@@ -43,7 +66,42 @@ export default function Admin() {
     if (locationId) {
       fetchEmployees();
       fetchSettings();
+      fetchAbsences();
     }
+  }, [locationId]);
+
+  // Real-time subscription for absences
+  useEffect(() => {
+    if (!locationId) return;
+
+    const channel = supabase
+      .channel('admin-absences-realtime')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'absences',
+          filter: `location_id=eq.${locationId}`
+        },
+        (payload) => {
+          console.log('Admin realtime absence update:', payload);
+          
+          if (payload.eventType === 'INSERT') {
+            toast({
+              title: "Nueva solicitud de ausencia",
+              description: "Se ha recibido una nueva solicitud",
+            });
+          }
+          
+          fetchAbsences();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
   }, [locationId]);
 
   const fetchEmployees = async () => {
@@ -86,6 +144,111 @@ export default function Admin() {
         vacation_days_default: 30
       };
       setSettings(defaultSettings);
+    }
+  };
+
+  const fetchAbsences = async () => {
+    if (!locationId) return;
+
+    const { data, error } = await supabase
+      .from('absences')
+      .select(`
+        *,
+        employee:employees!absences_employee_id_fkey (
+          name,
+          email
+        )
+      `)
+      .eq('location_id', locationId)
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      console.error('Error fetching absences:', error);
+      return;
+    }
+
+    setAbsences((data as Absence[]) || []);
+  };
+
+  const handleApprove = async (absenceId: string) => {
+    try {
+      const { error } = await supabase
+        .from('absences')
+        .update({ status: 'approved' })
+        .eq('id', absenceId);
+
+      if (error) throw error;
+
+      toast({ title: "Solicitud aprobada" });
+      fetchAbsences();
+    } catch (error) {
+      console.error('Error approving absence:', error);
+      toast({ title: "Error", description: "No se pudo aprobar", variant: "destructive" });
+    }
+  };
+
+  const handleReject = async (absenceId: string) => {
+    try {
+      const { error } = await supabase
+        .from('absences')
+        .update({ status: 'rejected' })
+        .eq('id', absenceId);
+
+      if (error) throw error;
+
+      toast({ title: "Solicitud rechazada" });
+      fetchAbsences();
+    } catch (error) {
+      console.error('Error rejecting absence:', error);
+      toast({ title: "Error", description: "No se pudo rechazar", variant: "destructive" });
+    }
+  };
+
+  const getTypeIcon = (type: string) => {
+    switch (type) {
+      case 'vacation': return <Umbrella className="w-4 h-4" />;
+      case 'remote': return <Home className="w-4 h-4" />;
+      case 'medical': return <Stethoscope className="w-4 h-4" />;
+      case 'other': return <HelpCircle className="w-4 h-4" />;
+      default: return <Calendar className="w-4 h-4" />;
+    }
+  };
+
+  const getTypeLabel = (type: string) => {
+    const labels: Record<string, string> = {
+      vacation: 'Vacaciones',
+      remote: 'Teletrabajo',
+      medical: 'Ausencia médica',
+      other: 'Otro'
+    };
+    return labels[type] || type;
+  };
+
+  const getTypeColor = (type: string) => {
+    switch (type) {
+      case 'vacation': return 'text-primary';
+      case 'remote': return 'text-cyan-400';
+      case 'medical': return 'text-orange-400';
+      case 'other': return 'text-purple-400';
+      default: return 'text-muted-foreground';
+    }
+  };
+
+  const getStatusIcon = (status: string) => {
+    switch (status) {
+      case 'pending': return <Clock className="w-4 h-4" />;
+      case 'approved': return <Check className="w-4 h-4" />;
+      case 'rejected': return <X className="w-4 h-4" />;
+      default: return null;
+    }
+  };
+
+  const getStatusVariant = (status: string): 'warning' | 'success' | 'danger' => {
+    switch (status) {
+      case 'pending': return 'warning';
+      case 'approved': return 'success';
+      case 'rejected': return 'danger';
+      default: return 'warning';
     }
   };
 
@@ -351,6 +514,103 @@ export default function Admin() {
               )}
             </tbody>
           </table>
+        </div>
+      </NeonCard>
+
+      {/* Absence Requests Management */}
+      <NeonCard>
+        <div className="flex items-center justify-between mb-6">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-lg bg-yellow-500/10 flex items-center justify-center border border-yellow-500/30">
+              <AlertCircle className="w-5 h-5 text-yellow-500" />
+            </div>
+            <h2 className="text-xl font-display font-bold text-foreground">
+              Gestión de Solicitudes de Ausencia
+            </h2>
+          </div>
+          
+          {/* Status Filter */}
+          <Select
+            value={statusFilter}
+            onValueChange={(value: 'all' | 'pending' | 'approved' | 'rejected') => setStatusFilter(value)}
+          >
+            <SelectTrigger className="w-[180px] bg-secondary border-border">
+              <SelectValue placeholder="Filtrar por estado" />
+            </SelectTrigger>
+            <SelectContent className="bg-card border-border">
+              <SelectItem value="all">Todas</SelectItem>
+              <SelectItem value="pending">Pendientes</SelectItem>
+              <SelectItem value="approved">Aprobadas</SelectItem>
+              <SelectItem value="rejected">Rechazadas</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="space-y-4">
+          {absences
+            .filter(a => statusFilter === 'all' || a.status === statusFilter)
+            .map((absence) => (
+            <div
+              key={absence.id}
+              className={cn(
+                "bg-secondary rounded-lg p-4 border",
+                absence.status === 'pending' 
+                  ? 'border-yellow-500/30' 
+                  : absence.status === 'approved'
+                  ? 'border-primary/30'
+                  : 'border-destructive/30'
+              )}
+            >
+              <div className="flex items-start justify-between">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-3">
+                    <span className={cn("", getTypeColor(absence.type))}>
+                      {getTypeIcon(absence.type)}
+                    </span>
+                    <span className="font-medium text-foreground">
+                      {absence.employee?.name || 'Empleado'}
+                    </span>
+                    <NeonBadge variant={getStatusVariant(absence.status)} icon={getStatusIcon(absence.status)}>
+                      {absence.status === 'pending' ? 'Pendiente' : 
+                       absence.status === 'approved' ? 'Aprobada' : 'Rechazada'}
+                    </NeonBadge>
+                  </div>
+                  <p className={cn("text-sm", getTypeColor(absence.type))}>
+                    {getTypeLabel(absence.type)} - {absence.days} días
+                  </p>
+                  <p className="text-sm text-muted-foreground">
+                    {formatDate(absence.start_date)} - {formatDate(absence.end_date)}
+                  </p>
+                  {absence.type === 'medical' && absence.start_time && (
+                    <p className="text-sm text-orange-400">
+                      Horario: {absence.start_time} - {absence.end_time || '?'} ({absence.hours_absent}h)
+                    </p>
+                  )}
+                  {absence.reason && (
+                    <p className="text-sm text-muted-foreground italic mt-2">"{absence.reason}"</p>
+                  )}
+                </div>
+                {absence.status === 'pending' && (
+                  <div className="flex gap-2 flex-wrap justify-end">
+                    <NeonButton size="sm" onClick={() => handleApprove(absence.id)}>
+                      <Check className="w-4 h-4 mr-1" />
+                      Aprobar
+                    </NeonButton>
+                    <NeonButton size="sm" variant="danger" onClick={() => handleReject(absence.id)}>
+                      <X className="w-4 h-4 mr-1" />
+                      Rechazar
+                    </NeonButton>
+                  </div>
+                )}
+              </div>
+            </div>
+          ))}
+
+          {absences.filter(a => statusFilter === 'all' || a.status === statusFilter).length === 0 && (
+            <div className="text-center py-8 text-muted-foreground">
+              <p>No hay solicitudes {statusFilter !== 'all' ? `${statusFilter === 'pending' ? 'pendientes' : statusFilter === 'approved' ? 'aprobadas' : 'rechazadas'}` : ''}</p>
+            </div>
+          )}
         </div>
       </NeonCard>
     </div>
