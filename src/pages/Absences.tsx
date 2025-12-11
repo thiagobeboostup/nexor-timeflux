@@ -8,6 +8,7 @@ import { NeonButton } from '@/components/ui/NeonButton';
 import { NeonBadge } from '@/components/ui/NeonBadge';
 import { AbsenceCalendar } from '@/components/AbsenceCalendar';
 import { calculateDaysBetween, formatDate } from '@/lib/dateUtils';
+import { playNotificationSound } from '@/lib/notificationSound';
 import {
   Dialog,
   DialogContent,
@@ -136,6 +137,7 @@ export default function Absences() {
           
           // Show toast notification for admins on new requests
           if (isAdmin && payload.eventType === 'INSERT') {
+            playNotificationSound();
             toast({
               title: "Nueva solicitud de ausencia",
               description: "Se ha recibido una nueva solicitud",

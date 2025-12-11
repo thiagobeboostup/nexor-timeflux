@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatDate } from '@/lib/dateUtils';
 import { cn } from '@/lib/utils';
+import { playNotificationSound } from '@/lib/notificationSound';
 import {
   Select,
   SelectContent,
@@ -88,6 +89,7 @@ export default function Admin() {
           console.log('Admin realtime absence update:', payload);
           
           if (payload.eventType === 'INSERT') {
+            playNotificationSound();
             toast({
               title: "Nueva solicitud de ausencia",
               description: "Se ha recibido una nueva solicitud",
