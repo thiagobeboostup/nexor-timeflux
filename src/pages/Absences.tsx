@@ -144,6 +144,18 @@ export default function Absences() {
             });
           }
           
+          // Notify employee when their request is approved
+          if (payload.eventType === 'UPDATE') {
+            const newRecord = payload.new as any;
+            if (newRecord.employee_id === employee.id && newRecord.status === 'approved') {
+              playNotificationSound();
+              toast({
+                title: "¡Solicitud aprobada!",
+                description: "Tu solicitud de ausencia ha sido aprobada",
+              });
+            }
+          }
+          
           // Refresh the absences list
           fetchAbsences();
         }
