@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Users, Settings, Edit2, Save, X, Clock, Check, AlertCircle, Umbrella, Home, Stethoscope, HelpCircle, Calendar } from 'lucide-react';
+import { Users, Settings, Edit2, Save, X, Clock, Check, AlertCircle, Umbrella, Home, Stethoscope, HelpCircle, Calendar, Ban } from 'lucide-react';
 import { useApp } from '@/contexts/AppContext';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from '@/hooks/use-toast';
@@ -203,6 +203,23 @@ export default function Admin() {
     } catch (error) {
       console.error('Error rejecting absence:', error);
       toast({ title: "Error", description: "No se pudo rechazar", variant: "destructive" });
+    }
+  };
+
+  const handleCancelAbsence = async (absenceId: string) => {
+    try {
+      const { error } = await supabase
+        .from('absences')
+        .delete()
+        .eq('id', absenceId);
+
+      if (error) throw error;
+
+      toast({ title: "Ausencia cancelada", description: "La ausencia ha sido cancelada correctamente" });
+      fetchAbsences();
+    } catch (error) {
+      console.error('Error cancelling absence:', error);
+      toast({ title: "Error", description: "No se pudo cancelar la ausencia", variant: "destructive" });
     }
   };
 
@@ -601,6 +618,14 @@ export default function Admin() {
                     <NeonButton size="sm" variant="danger" onClick={() => handleReject(absence.id)}>
                       <X className="w-4 h-4 mr-1" />
                       Rechazar
+                    </NeonButton>
+                  </div>
+                )}
+                {absence.status === 'approved' && (
+                  <div className="flex gap-2 flex-wrap justify-end">
+                    <NeonButton size="sm" variant="outline" onClick={() => handleCancelAbsence(absence.id)}>
+                      <Ban className="w-4 h-4 mr-1" />
+                      Cancelar
                     </NeonButton>
                   </div>
                 )}
