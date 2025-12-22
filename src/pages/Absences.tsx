@@ -7,7 +7,6 @@ import { NeonCard } from '@/components/ui/NeonCard';
 import { NeonButton } from '@/components/ui/NeonButton';
 import { NeonBadge } from '@/components/ui/NeonBadge';
 import { AbsenceCalendar } from '@/components/AbsenceCalendar';
-import { TeamAbsenceTimeline } from '@/components/TeamAbsenceTimeline';
 import { calculateDaysBetween, formatDate } from '@/lib/dateUtils';
 import { playNotificationSound } from '@/lib/notificationSound';
 import {
@@ -693,10 +692,7 @@ export default function Absences() {
         </NeonCard>
       </div>
 
-      {/* Team Timeline Calendar - Main View */}
-      <TeamAbsenceTimeline />
-
-      {/* Small Calendar View */}
+      {/* Team Calendar - Full Width */}
       <AbsenceCalendar />
 
       {/* Admin: Manage Requests */}
