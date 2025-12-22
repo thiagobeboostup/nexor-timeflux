@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Plus, Calendar, Clock, Check, X, AlertCircle, Home, Stethoscope, Umbrella, HelpCircle } from 'lucide-react';
+import { Plus, Calendar, Clock, Check, X, AlertCircle, Home, Stethoscope, Umbrella, HelpCircle, Ban } from 'lucide-react';
 import { useApp } from '@/contexts/AppContext';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from '@/hooks/use-toast';
@@ -370,6 +370,30 @@ export default function Absences() {
       });
     }
   };
+
+  const handleCancel = async (absenceId: string) => {
+    try {
+      const { error } = await supabase
+        .from('absences')
+        .delete()
+        .eq('id', absenceId);
+      
+      if (error) throw error;
+      
+      toast({
+        title: "Ausencia cancelada",
+        description: "La ausencia ha sido cancelada correctamente"
+      });
+      fetchAbsences();
+    } catch (error) {
+      console.error('Error cancelling absence:', error);
+      toast({
+        title: "Error",
+        description: "No se pudo cancelar la ausencia",
+        variant: "destructive"
+      });
+    }
+  };
   const getTypeIcon = (type: string) => {
     switch (type) {
       case 'vacation':
@@ -690,6 +714,12 @@ export default function Absences() {
                         Rechazar
                       </NeonButton>
                     </div>}
+                  {absence.status === 'approved' && <div className="flex gap-2 flex-wrap justify-end">
+                      <NeonButton size="sm" variant="outline" onClick={() => handleCancel(absence.id)}>
+                        <Ban className="w-4 h-4 mr-1" />
+                        Cancelar
+                      </NeonButton>
+                    </div>}
                 </div>
               </div>)}
 
@@ -781,6 +811,12 @@ export default function Absences() {
                     </p>}
                   {absence.reason && <p className="text-sm text-muted-foreground italic">"{absence.reason}"</p>}
                 </div>
+                {(absence.status === 'pending' || absence.status === 'approved') && (
+                  <NeonButton size="sm" variant="outline" onClick={() => handleCancel(absence.id)}>
+                    <Ban className="w-4 h-4 mr-1" />
+                    Cancelar
+                  </NeonButton>
+                )}
               </div>
             </div>)}
 
