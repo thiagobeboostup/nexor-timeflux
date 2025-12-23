@@ -32,12 +32,25 @@ interface AbsenceWithEmployee {
   };
 }
 
-// Holidays: Dec 24, 25, 31 and Jan 25
+// Festivos 2025
 const HOLIDAYS = [
-  { month: 12, day: 24 },
-  { month: 12, day: 25 },
-  { month: 12, day: 31 },
-  { month: 1, day: 25 },
+  { month: 1, day: 1, name: 'Año Nuevo' },
+  { month: 1, day: 6, name: 'Reyes Magos' },
+  { month: 1, day: 29, name: 'San Valero (Zaragoza)' },
+  { month: 1, day: 30, name: 'San Publicito' },
+  { month: 3, day: 5, name: 'Cincomarzada (Zaragoza)' },
+  { month: 4, day: 2, name: 'Jueves Santo' },
+  { month: 4, day: 3, name: 'Viernes Santo' },
+  { month: 4, day: 23, name: 'San Jorge' },
+  { month: 5, day: 1, name: 'Día del Trabajador' },
+  { month: 8, day: 15, name: 'Asunción de la Virgen' },
+  { month: 10, day: 12, name: 'Día de la Hispanidad' },
+  { month: 11, day: 2, name: 'Día de Todos los Santos' },
+  { month: 12, day: 7, name: 'Día de la Constitución' },
+  { month: 12, day: 8, name: 'Inmaculada Concepción' },
+  { month: 12, day: 24, name: 'Nochebuena' },
+  { month: 12, day: 25, name: 'Navidad' },
+  { month: 12, day: 31, name: 'Nochevieja' },
 ];
 
 const isHoliday = (date: Date) => {
