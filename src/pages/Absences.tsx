@@ -16,6 +16,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Calendar } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { Button } from '@/components/ui/button';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -42,28 +43,36 @@ interface Absence {
 
 // Festivos 2025
 const HOLIDAYS = [
-  { month: 1, day: 1, name: 'Año Nuevo' },
-  { month: 1, day: 6, name: 'Reyes Magos' },
+  { month: 1, day: 1, name: 'Festivo Nacional' },
+  { month: 1, day: 6, name: 'Festivo Nacional' },
   { month: 1, day: 29, name: 'San Valero (Zaragoza)' },
   { month: 1, day: 30, name: 'San Publicito' },
   { month: 3, day: 5, name: 'Cincomarzada (Zaragoza)' },
   { month: 4, day: 2, name: 'Jueves Santo' },
   { month: 4, day: 3, name: 'Viernes Santo' },
-  { month: 4, day: 23, name: 'San Jorge' },
-  { month: 5, day: 1, name: 'Día del Trabajador' },
-  { month: 8, day: 15, name: 'Asunción de la Virgen' },
-  { month: 10, day: 12, name: 'Día de la Hispanidad' },
-  { month: 11, day: 2, name: 'Día de Todos los Santos' },
-  { month: 12, day: 7, name: 'Día de la Constitución' },
-  { month: 12, day: 8, name: 'Inmaculada Concepción' },
-  { month: 12, day: 24, name: 'Nochebuena' },
-  { month: 12, day: 25, name: 'Navidad' },
-  { month: 12, day: 31, name: 'Nochevieja' },
+  { month: 4, day: 23, name: 'San Jorge (Aragón y Cataluña)' },
+  { month: 5, day: 1, name: 'Festivo Nacional - Fiesta del trabajador' },
+  { month: 8, day: 15, name: 'Festivo Nacional - Asunción de la Virgen' },
+  { month: 10, day: 12, name: 'Festivo Nacional - Día de la Hispanidad' },
+  { month: 11, day: 2, name: 'Festivo Nacional - Día de todos los Santos' },
+  { month: 12, day: 7, name: 'Festivo Nacional - Día de la Constitución' },
+  { month: 12, day: 8, name: 'Festivo Nacional - Inmaculada Concepción' },
+  { month: 12, day: 24, name: 'Festivo' },
+  { month: 12, day: 25, name: 'Festivo Nacional - Navidad' },
+  { month: 12, day: 31, name: 'Festivo' },
 ];
+
 const isHoliday = (date: Date) => {
   const month = date.getMonth() + 1;
   const day = date.getDate();
   return HOLIDAYS.some(h => h.month === month && h.day === day);
+};
+
+const getHolidayName = (date: Date): string | null => {
+  const month = date.getMonth() + 1;
+  const day = date.getDate();
+  const holiday = HOLIDAYS.find(h => h.month === month && h.day === day);
+  return holiday ? holiday.name : null;
 };
 
 // Calculate working days excluding weekends and holidays
@@ -551,30 +560,56 @@ export default function Absences() {
                       </Button>
                     </PopoverTrigger>
                     <PopoverContent className="w-auto p-0 bg-card border-border" align="start">
-                      <Calendar
-                        mode="single"
-                        selected={formData.start_date ? new Date(formData.start_date) : undefined}
-                        onSelect={(date) => {
-                          if (date) {
-                            const dateStr = format(date, 'yyyy-MM-dd');
-                            setFormData(prev => ({ ...prev, start_date: dateStr }));
-                            validateDates(dateStr, formData.end_date);
-                            setVacationError('');
-                          }
-                        }}
-                        disabled={(date) => {
-                          const today = new Date();
-                          today.setHours(0, 0, 0, 0);
-                          return date < today || isHoliday(date);
-                        }}
-                        modifiers={{
-                          holiday: (date) => isHoliday(date)
-                        }}
-                        modifiersClassNames={{
-                          holiday: "bg-destructive/20 text-destructive line-through"
-                        }}
-                        initialFocus
-                      />
+                      <TooltipProvider delayDuration={100}>
+                        <Calendar
+                          mode="single"
+                          selected={formData.start_date ? new Date(formData.start_date) : undefined}
+                          onSelect={(date) => {
+                            if (date) {
+                              const dateStr = format(date, 'yyyy-MM-dd');
+                              setFormData(prev => ({ ...prev, start_date: dateStr }));
+                              validateDates(dateStr, formData.end_date);
+                              setVacationError('');
+                            }
+                          }}
+                          disabled={(date) => {
+                            const today = new Date();
+                            today.setHours(0, 0, 0, 0);
+                            return date < today || isHoliday(date);
+                          }}
+                          modifiers={{
+                            holiday: (date) => isHoliday(date)
+                          }}
+                          modifiersClassNames={{
+                            holiday: "bg-destructive/20 text-destructive line-through"
+                          }}
+                          components={{
+                            Day: ({ date, ...props }: any) => {
+                              const holidayName = getHolidayName(date);
+                              const dayContent = (
+                                <button {...props}>
+                                  {date.getDate()}
+                                </button>
+                              );
+                              
+                              if (holidayName) {
+                                return (
+                                  <Tooltip>
+                                    <TooltipTrigger asChild>
+                                      {dayContent}
+                                    </TooltipTrigger>
+                                    <TooltipContent side="top" className="bg-destructive text-destructive-foreground text-xs">
+                                      {holidayName}
+                                    </TooltipContent>
+                                  </Tooltip>
+                                );
+                              }
+                              return dayContent;
+                            }
+                          }}
+                          initialFocus
+                        />
+                      </TooltipProvider>
                     </PopoverContent>
                   </Popover>
                 </div>
@@ -596,31 +631,57 @@ export default function Absences() {
                       </Button>
                     </PopoverTrigger>
                     <PopoverContent className="w-auto p-0 bg-card border-border" align="start">
-                      <Calendar
-                        mode="single"
-                        selected={formData.end_date ? new Date(formData.end_date) : undefined}
-                        onSelect={(date) => {
-                          if (date) {
-                            const dateStr = format(date, 'yyyy-MM-dd');
-                            setFormData(prev => ({ ...prev, end_date: dateStr }));
-                            validateDates(formData.start_date, dateStr);
-                            setVacationError('');
-                          }
-                        }}
-                        disabled={(date) => {
-                          const today = new Date();
-                          today.setHours(0, 0, 0, 0);
-                          const startDate = formData.start_date ? new Date(formData.start_date) : today;
-                          return date < startDate || isHoliday(date);
-                        }}
-                        modifiers={{
-                          holiday: (date) => isHoliday(date)
-                        }}
-                        modifiersClassNames={{
-                          holiday: "bg-destructive/20 text-destructive line-through"
-                        }}
-                        initialFocus
-                      />
+                      <TooltipProvider delayDuration={100}>
+                        <Calendar
+                          mode="single"
+                          selected={formData.end_date ? new Date(formData.end_date) : undefined}
+                          onSelect={(date) => {
+                            if (date) {
+                              const dateStr = format(date, 'yyyy-MM-dd');
+                              setFormData(prev => ({ ...prev, end_date: dateStr }));
+                              validateDates(formData.start_date, dateStr);
+                              setVacationError('');
+                            }
+                          }}
+                          disabled={(date) => {
+                            const today = new Date();
+                            today.setHours(0, 0, 0, 0);
+                            const startDate = formData.start_date ? new Date(formData.start_date) : today;
+                            return date < startDate || isHoliday(date);
+                          }}
+                          modifiers={{
+                            holiday: (date) => isHoliday(date)
+                          }}
+                          modifiersClassNames={{
+                            holiday: "bg-destructive/20 text-destructive line-through"
+                          }}
+                          components={{
+                            Day: ({ date, ...props }: any) => {
+                              const holidayName = getHolidayName(date);
+                              const dayContent = (
+                                <button {...props}>
+                                  {date.getDate()}
+                                </button>
+                              );
+                              
+                              if (holidayName) {
+                                return (
+                                  <Tooltip>
+                                    <TooltipTrigger asChild>
+                                      {dayContent}
+                                    </TooltipTrigger>
+                                    <TooltipContent side="top" className="bg-destructive text-destructive-foreground text-xs">
+                                      {holidayName}
+                                    </TooltipContent>
+                                  </Tooltip>
+                                );
+                              }
+                              return dayContent;
+                            }
+                          }}
+                          initialFocus
+                        />
+                      </TooltipProvider>
                     </PopoverContent>
                   </Popover>
                 </div>
