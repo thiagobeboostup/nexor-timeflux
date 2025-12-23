@@ -410,7 +410,7 @@ export default function Absences() {
       case 'other':
         return <HelpCircle className="w-4 h-4" />;
       default:
-        return <Calendar className="w-4 h-4" />;
+        return <CalendarIcon className="w-4 h-4" />;
     }
   };
   const getTypeLabel = (type: string) => {
@@ -840,7 +840,7 @@ export default function Absences() {
       <NeonCard>
         <div className="flex items-center gap-3 mb-6">
           <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center border border-primary/30">
-            <Calendar className="w-5 h-5 text-primary" />
+            <CalendarIcon className="w-5 h-5 text-primary" />
           </div>
           <h2 className="text-xl font-display font-bold text-foreground">
             Mis Solicitudes
@@ -883,7 +883,7 @@ export default function Absences() {
             </div>)}
 
           {absences.length === 0 && <div className="text-center py-8 text-muted-foreground">
-              <Calendar className="w-12 h-12 mx-auto mb-2 opacity-30" />
+              <CalendarIcon className="w-12 h-12 mx-auto mb-2 opacity-30" />
               <p>No tienes solicitudes de ausencia</p>
             </div>}
         </div>
