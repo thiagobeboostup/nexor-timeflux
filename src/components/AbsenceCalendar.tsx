@@ -46,7 +46,7 @@ const isHoliday = (date: Date) => {
   return HOLIDAYS.some(h => h.month === month && h.day === day);
 };
 
-const DAY_NAMES = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+const DAY_NAMES = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 
 export function AbsenceCalendar() {
   const { locationId, employee } = useApp();
@@ -133,15 +133,18 @@ export function AbsenceCalendar() {
     return labels[type] || type;
   };
 
-  // Build calendar grid (6 weeks max)
+  // Build calendar grid (6 weeks max) - Starting on Monday
   const calendarDays = useMemo(() => {
     const monthStart = startOfMonth(currentMonth);
     const monthEnd = endOfMonth(currentMonth);
-    const startDay = getDay(monthStart);
+    // getDay returns 0 for Sunday, we want Monday (1) to be 0
+    const startDayOfWeek = getDay(monthStart);
+    // Convert to Monday-based: Monday=0, Tuesday=1, ... Sunday=6
+    const mondayBasedStartDay = startDayOfWeek === 0 ? 6 : startDayOfWeek - 1;
     
     // Get the first day to show (might be from previous month)
     const calendarStart = new Date(monthStart);
-    calendarStart.setDate(calendarStart.getDate() - startDay);
+    calendarStart.setDate(calendarStart.getDate() - mondayBasedStartDay);
     
     // Always show 6 weeks (42 days) for consistent height
     const calendarEnd = new Date(calendarStart);

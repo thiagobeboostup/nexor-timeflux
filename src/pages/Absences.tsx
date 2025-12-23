@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Plus, Calendar, Clock, Check, X, AlertCircle, Home, Stethoscope, Umbrella, HelpCircle, Ban } from 'lucide-react';
+import { Plus, Calendar as CalendarIcon, Clock, Check, X, AlertCircle, Home, Stethoscope, Umbrella, HelpCircle, Ban } from 'lucide-react';
 import { useApp } from '@/contexts/AppContext';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from '@/hooks/use-toast';
@@ -14,6 +14,11 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Calendar } from '@/components/ui/calendar';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Button } from '@/components/ui/button';
+import { format } from 'date-fns';
+import { es } from 'date-fns/locale';
 import { cn } from '@/lib/utils';
 type AbsenceType = 'vacation' | 'remote' | 'medical' | 'other';
 interface Absence {
@@ -523,26 +528,83 @@ export default function Absences() {
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label htmlFor="start_date">Fecha inicio</Label>
-                  <Input id="start_date" type="date" value={formData.start_date} onChange={e => {
-                  setFormData(prev => ({
-                    ...prev,
-                    start_date: e.target.value
-                  }));
-                  validateDates(e.target.value, formData.end_date);
-                  setVacationError('');
-                }} required className="bg-secondary border-border" />
+                  <Label>Fecha inicio</Label>
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <Button
+                        variant="outline"
+                        className={cn(
+                          "w-full justify-start text-left font-normal bg-secondary border-border hover:bg-secondary/80",
+                          !formData.start_date && "text-muted-foreground"
+                        )}
+                      >
+                        <CalendarIcon className="mr-2 h-4 w-4" />
+                        {formData.start_date 
+                          ? format(new Date(formData.start_date), "d 'de' MMMM, yyyy", { locale: es })
+                          : "Seleccionar fecha"}
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-auto p-0 bg-card border-border" align="start">
+                      <Calendar
+                        mode="single"
+                        selected={formData.start_date ? new Date(formData.start_date) : undefined}
+                        onSelect={(date) => {
+                          if (date) {
+                            const dateStr = format(date, 'yyyy-MM-dd');
+                            setFormData(prev => ({ ...prev, start_date: dateStr }));
+                            validateDates(dateStr, formData.end_date);
+                            setVacationError('');
+                          }
+                        }}
+                        disabled={(date) => {
+                          const today = new Date();
+                          today.setHours(0, 0, 0, 0);
+                          return date < today || isHoliday(date);
+                        }}
+                        initialFocus
+                      />
+                    </PopoverContent>
+                  </Popover>
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="end_date">Fecha fin</Label>
-                  <Input id="end_date" type="date" value={formData.end_date} onChange={e => {
-                  setFormData(prev => ({
-                    ...prev,
-                    end_date: e.target.value
-                  }));
-                  validateDates(formData.start_date, e.target.value);
-                  setVacationError('');
-                }} required className="bg-secondary border-border" />
+                  <Label>Fecha fin</Label>
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <Button
+                        variant="outline"
+                        className={cn(
+                          "w-full justify-start text-left font-normal bg-secondary border-border hover:bg-secondary/80",
+                          !formData.end_date && "text-muted-foreground"
+                        )}
+                      >
+                        <CalendarIcon className="mr-2 h-4 w-4" />
+                        {formData.end_date 
+                          ? format(new Date(formData.end_date), "d 'de' MMMM, yyyy", { locale: es })
+                          : "Seleccionar fecha"}
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-auto p-0 bg-card border-border" align="start">
+                      <Calendar
+                        mode="single"
+                        selected={formData.end_date ? new Date(formData.end_date) : undefined}
+                        onSelect={(date) => {
+                          if (date) {
+                            const dateStr = format(date, 'yyyy-MM-dd');
+                            setFormData(prev => ({ ...prev, end_date: dateStr }));
+                            validateDates(formData.start_date, dateStr);
+                            setVacationError('');
+                          }
+                        }}
+                        disabled={(date) => {
+                          const today = new Date();
+                          today.setHours(0, 0, 0, 0);
+                          const startDate = formData.start_date ? new Date(formData.start_date) : today;
+                          return date < startDate || isHoliday(date);
+                        }}
+                        initialFocus
+                      />
+                    </PopoverContent>
+                  </Popover>
                 </div>
               </div>
 
