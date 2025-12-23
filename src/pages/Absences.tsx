@@ -626,9 +626,12 @@ export default function Absences() {
                 </div>
               </div>
 
-              {dateError && <p className="text-destructive text-sm">{dateError}</p>}
-
-              {vacationError && <p className="text-destructive text-sm">{vacationError}</p>}
+              {(dateError || vacationError) && (
+                <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/30 mt-2">
+                  {dateError && <p className="text-destructive text-sm font-medium">{dateError}</p>}
+                  {vacationError && <p className="text-destructive text-sm font-medium">{vacationError}</p>}
+                </div>
+              )}
 
               {formData.start_date && formData.end_date && !dateError && <p className="text-sm text-muted-foreground">
                   Total: <span className="neon-text font-bold">{calculateWorkingDays(formData.start_date, formData.end_date)} días laborables</span>
