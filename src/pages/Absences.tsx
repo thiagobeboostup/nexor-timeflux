@@ -567,6 +567,12 @@ export default function Absences() {
                           today.setHours(0, 0, 0, 0);
                           return date < today || isHoliday(date);
                         }}
+                        modifiers={{
+                          holiday: (date) => isHoliday(date)
+                        }}
+                        modifiersClassNames={{
+                          holiday: "bg-destructive/20 text-destructive line-through"
+                        }}
                         initialFocus
                       />
                     </PopoverContent>
@@ -606,6 +612,12 @@ export default function Absences() {
                           today.setHours(0, 0, 0, 0);
                           const startDate = formData.start_date ? new Date(formData.start_date) : today;
                           return date < startDate || isHoliday(date);
+                        }}
+                        modifiers={{
+                          holiday: (date) => isHoliday(date)
+                        }}
+                        modifiersClassNames={{
+                          holiday: "bg-destructive/20 text-destructive line-through"
                         }}
                         initialFocus
                       />
