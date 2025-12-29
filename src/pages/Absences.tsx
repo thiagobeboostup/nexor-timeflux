@@ -113,9 +113,9 @@ export default function Absences() {
   const [vacationError, setVacationError] = useState('');
   const isAdmin = employee?.role === 'admin';
 
-  // Calculate remaining vacation days (23 - approved vacation days)
+  // Calculate remaining vacation days (22 - approved vacation days)
   const approvedVacationDays = absences.filter(a => a.type === 'vacation' && a.status === 'approved').reduce((sum, a) => sum + a.days, 0);
-  const remainingVacationDays = 23 - approvedVacationDays;
+  const remainingVacationDays = 22 - approvedVacationDays;
   const stats = {
     pending: absences.filter(a => a.status === 'pending').length,
     approved: absences.filter(a => a.status === 'approved').length,
@@ -246,7 +246,7 @@ export default function Absences() {
       }
     }
 
-    // Rule 3: Max 23 days between Jan 1 of current year and Jan 15 of next year
+    // Rule 3: Max 22 days between Jan 1 of current year and Jan 15 of next year
     const currentYear = new Date().getFullYear();
     const periodStart = new Date(currentYear, 0, 1);
     const periodEnd = new Date(currentYear + 1, 0, 15);
@@ -257,8 +257,8 @@ export default function Absences() {
     const periodDays = periodVacations.reduce((sum, a) => sum + a.days, 0);
     if (startDate >= periodStart && startDate <= periodEnd) {
       const newTotal = periodDays + days;
-      if (newTotal > 23) {
-        return `No puedes coger más de 23 días entre el 1 de enero de ${currentYear} y el 15 de enero de ${currentYear + 1}. Ya tienes ${periodDays} días aprobados.`;
+      if (newTotal > 22) {
+        return `No puedes coger más de 22 días entre el 1 de enero de ${currentYear} y el 15 de enero de ${currentYear + 1}. Ya tienes ${periodDays} días aprobados.`;
       }
     }
     return null;
