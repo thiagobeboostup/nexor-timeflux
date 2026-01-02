@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Play, Square } from 'lucide-react';
+import { Play, Square, Pencil } from 'lucide-react';
 import { NeonClock } from '@/components/ui/NeonClock';
 import { NeonCard } from '@/components/ui/NeonCard';
 import { NeonButton } from '@/components/ui/NeonButton';
@@ -34,7 +34,8 @@ export default function TimeControl() {
   const [isLoading, setIsLoading] = useState(false);
   const [showTitleDialog, setShowTitleDialog] = useState(false);
   const [sessionTitle, setSessionTitle] = useState('');
-  const [actionType, setActionType] = useState<'entry' | 'exit'>('entry');
+  const [actionType, setActionType] = useState<'entry' | 'exit' | 'edit'>('entry');
+  const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
 
   useEffect(() => {
     if (employee) fetchHistory();
@@ -64,12 +65,51 @@ export default function TimeControl() {
     setShowTitleDialog(true);
   };
 
+  const openEditTitleDialog = (session: SessionRecord) => {
+    setActionType('edit');
+    setEditingSessionId(session.id);
+    setSessionTitle(session.title || '');
+    setShowTitleDialog(true);
+  };
+
   const handleConfirmAction = async () => {
     setShowTitleDialog(false);
     if (actionType === 'entry') {
       await performClockIn();
-    } else {
+    } else if (actionType === 'exit') {
       await performClockOut();
+    } else if (actionType === 'edit') {
+      await performEditTitle();
+    }
+  };
+
+  const performEditTitle = async () => {
+    if (!editingSessionId) return;
+    setIsLoading(true);
+
+    try {
+      const { error } = await supabase
+        .from('sessions')
+        .update({ title: sessionTitle.trim() || null })
+        .eq('id', editingSessionId);
+
+      if (error) throw error;
+
+      await fetchHistory();
+      toast({
+        title: "Título actualizado",
+        description: "El título de la sesión ha sido modificado",
+      });
+    } catch (error) {
+      console.error('Error updating title:', error);
+      toast({
+        title: "Error",
+        description: "No se pudo actualizar el título",
+        variant: "destructive"
+      });
+    } finally {
+      setIsLoading(false);
+      setEditingSessionId(null);
     }
   };
 
@@ -235,6 +275,19 @@ export default function TimeControl() {
           {session.status === 'active' ? 'Activo' : 'Completado'}
         </NeonBadge>
       )
+    },
+    { 
+      key: 'actions', 
+      header: '',
+      render: (session: SessionRecord) => session.status === 'completed' ? (
+        <button
+          onClick={() => openEditTitleDialog(session)}
+          className="p-1.5 text-muted-foreground hover:text-primary transition-colors"
+          title="Editar título"
+        >
+          <Pencil className="w-4 h-4" />
+        </button>
+      ) : null
     }
   ];
 
@@ -298,7 +351,7 @@ export default function TimeControl() {
         <DialogContent className="bg-card border-border">
           <DialogHeader>
             <DialogTitle className="text-foreground">
-              {actionType === 'entry' ? 'Registrar Entrada' : 'Registrar Salida'}
+              {actionType === 'entry' ? 'Registrar Entrada' : actionType === 'exit' ? 'Registrar Salida' : 'Editar Título'}
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
@@ -325,9 +378,9 @@ export default function TimeControl() {
               </NeonButton>
               <NeonButton
                 onClick={handleConfirmAction}
-                variant={actionType === 'entry' ? 'primary' : 'danger'}
+                variant={actionType === 'exit' ? 'danger' : 'primary'}
               >
-                {actionType === 'entry' ? 'Entrar' : 'Salir'}
+                {actionType === 'entry' ? 'Entrar' : actionType === 'exit' ? 'Salir' : 'Guardar'}
               </NeonButton>
             </div>
           </div>
