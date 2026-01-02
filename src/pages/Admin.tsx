@@ -11,14 +11,7 @@ import { Label } from '@/components/ui/label';
 import { formatDate } from '@/lib/dateUtils';
 import { cn } from '@/lib/utils';
 import { playNotificationSound } from '@/lib/notificationSound';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 interface Employee {
   id: string;
   name: string;
@@ -26,14 +19,12 @@ interface Employee {
   role: 'admin' | 'employee';
   vacation_days: number;
 }
-
 interface LocationSettings {
   id?: string;
   location_id: string;
   workday_limit: number;
   vacation_days_default: number;
 }
-
 interface Absence {
   id: string;
   type: 'vacation' | 'remote' | 'medical' | 'other';
@@ -52,17 +43,22 @@ interface Absence {
     email: string | null;
   };
 }
-
 export default function Admin() {
-  const { employee, locationId, refreshEmployee } = useApp();
+  const {
+    employee,
+    locationId,
+    refreshEmployee
+  } = useApp();
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [settings, setSettings] = useState<LocationSettings | null>(null);
   const [absences, setAbsences] = useState<Absence[]>([]);
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('pending');
   const [editingEmployee, setEditingEmployee] = useState<string | null>(null);
-  const [editForm, setEditForm] = useState({ vacation_days: 0, role: 'employee' as 'admin' | 'employee' });
+  const [editForm, setEditForm] = useState({
+    vacation_days: 0,
+    role: 'employee' as 'admin' | 'employee'
+  });
   const [isLoading, setIsLoading] = useState(false);
-
   useEffect(() => {
     if (locationId) {
       fetchEmployees();
@@ -74,69 +70,48 @@ export default function Admin() {
   // Real-time subscription for absences
   useEffect(() => {
     if (!locationId) return;
-
-    const channel = supabase
-      .channel('admin-absences-realtime')
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'absences',
-          filter: `location_id=eq.${locationId}`
-        },
-        (payload) => {
-          console.log('Admin realtime absence update:', payload);
-          
-          if (payload.eventType === 'INSERT') {
-            playNotificationSound();
-            toast({
-              title: "Nueva solicitud de ausencia",
-              description: "Se ha recibido una nueva solicitud",
-            });
-          }
-          
-          fetchAbsences();
-        }
-      )
-      .subscribe();
-
+    const channel = supabase.channel('admin-absences-realtime').on('postgres_changes', {
+      event: '*',
+      schema: 'public',
+      table: 'absences',
+      filter: `location_id=eq.${locationId}`
+    }, payload => {
+      console.log('Admin realtime absence update:', payload);
+      if (payload.eventType === 'INSERT') {
+        playNotificationSound();
+        toast({
+          title: "Nueva solicitud de ausencia",
+          description: "Se ha recibido una nueva solicitud"
+        });
+      }
+      fetchAbsences();
+    }).subscribe();
     return () => {
       supabase.removeChannel(channel);
     };
   }, [locationId]);
-
   const fetchEmployees = async () => {
     if (!locationId) return;
-
-    const { data, error } = await supabase
-      .from('employees')
-      .select('*')
-      .eq('location_id', locationId)
-      .order('name');
-
+    const {
+      data,
+      error
+    } = await supabase.from('employees').select('*').eq('location_id', locationId).order('name');
     if (error) {
       console.error('Error fetching employees:', error);
       return;
     }
-
     setEmployees(data as Employee[]);
   };
-
   const fetchSettings = async () => {
     if (!locationId) return;
-
-    const { data, error } = await supabase
-      .from('settings')
-      .select('*')
-      .eq('location_id', locationId)
-      .maybeSingle();
-
+    const {
+      data,
+      error
+    } = await supabase.from('settings').select('*').eq('location_id', locationId).maybeSingle();
     if (error) {
       console.error('Error fetching settings:', error);
       return;
     }
-
     if (data) {
       setSettings(data as LocationSettings);
     } else {
@@ -148,91 +123,102 @@ export default function Admin() {
       setSettings(defaultSettings);
     }
   };
-
   const fetchAbsences = async () => {
     if (!locationId) return;
-
-    const { data, error } = await supabase
-      .from('absences')
-      .select(`
+    const {
+      data,
+      error
+    } = await supabase.from('absences').select(`
         *,
         employee:employees!absences_employee_id_fkey (
           name,
           email
         )
-      `)
-      .eq('location_id', locationId)
-      .order('created_at', { ascending: false });
-
+      `).eq('location_id', locationId).order('created_at', {
+      ascending: false
+    });
     if (error) {
       console.error('Error fetching absences:', error);
       return;
     }
-
-    setAbsences((data as Absence[]) || []);
+    setAbsences(data as Absence[] || []);
   };
-
   const handleApprove = async (absenceId: string) => {
     try {
-      const { error } = await supabase
-        .from('absences')
-        .update({ status: 'approved' })
-        .eq('id', absenceId);
-
+      const {
+        error
+      } = await supabase.from('absences').update({
+        status: 'approved'
+      }).eq('id', absenceId);
       if (error) throw error;
-
-      toast({ title: "Solicitud aprobada" });
+      toast({
+        title: "Solicitud aprobada"
+      });
       fetchAbsences();
     } catch (error) {
       console.error('Error approving absence:', error);
-      toast({ title: "Error", description: "No se pudo aprobar", variant: "destructive" });
+      toast({
+        title: "Error",
+        description: "No se pudo aprobar",
+        variant: "destructive"
+      });
     }
   };
-
   const handleReject = async (absenceId: string) => {
     try {
-      const { error } = await supabase
-        .from('absences')
-        .update({ status: 'rejected' })
-        .eq('id', absenceId);
-
+      const {
+        error
+      } = await supabase.from('absences').update({
+        status: 'rejected'
+      }).eq('id', absenceId);
       if (error) throw error;
-
-      toast({ title: "Solicitud rechazada" });
+      toast({
+        title: "Solicitud rechazada"
+      });
       fetchAbsences();
     } catch (error) {
       console.error('Error rejecting absence:', error);
-      toast({ title: "Error", description: "No se pudo rechazar", variant: "destructive" });
+      toast({
+        title: "Error",
+        description: "No se pudo rechazar",
+        variant: "destructive"
+      });
     }
   };
-
   const handleCancelAbsence = async (absenceId: string) => {
     try {
-      const { error } = await supabase
-        .from('absences')
-        .delete()
-        .eq('id', absenceId);
-
+      const {
+        error
+      } = await supabase.from('absences').delete().eq('id', absenceId);
       if (error) throw error;
-
-      toast({ title: "Ausencia cancelada", description: "La ausencia ha sido cancelada correctamente" });
+      toast({
+        title: "Ausencia cancelada",
+        description: "La ausencia ha sido cancelada correctamente"
+      });
       fetchAbsences();
     } catch (error) {
       console.error('Error cancelling absence:', error);
-      toast({ title: "Error", description: "No se pudo cancelar la ausencia", variant: "destructive" });
+      toast({
+        title: "Error",
+        description: "No se pudo cancelar la ausencia",
+        variant: "destructive"
+      });
     }
   };
-
   const getTypeIcon = (type: string) => {
     switch (type) {
-      case 'vacation': return <Umbrella className="w-4 h-4" />;
-      case 'remote': return <Home className="w-4 h-4" />;
-      case 'medical': return <Stethoscope className="w-4 h-4" />;
-      case 'other': return <HelpCircle className="w-4 h-4" />;
-      default: return <Calendar className="w-4 h-4" />;
+      case 'vacation':
+        return <Umbrella className="w-4 h-4" />;
+      case 'remote':
+        return <Home className="w-4 h-4" />;
+      case 'medical':
+        return <Stethoscope className="w-4 h-4" />;
+      case 'other':
+        return <HelpCircle className="w-4 h-4" />;
+      default:
+        return <Calendar className="w-4 h-4" />;
     }
   };
-
   const getTypeLabel = (type: string) => {
     const labels: Record<string, string> = {
       vacation: 'Vacaciones',
@@ -242,62 +228,67 @@ export default function Admin() {
     };
     return labels[type] || type;
   };
-
   const getTypeColor = (type: string) => {
     switch (type) {
-      case 'vacation': return 'text-primary';
-      case 'remote': return 'text-cyan-400';
-      case 'medical': return 'text-orange-400';
-      case 'other': return 'text-purple-400';
-      default: return 'text-muted-foreground';
+      case 'vacation':
+        return 'text-primary';
+      case 'remote':
+        return 'text-cyan-400';
+      case 'medical':
+        return 'text-orange-400';
+      case 'other':
+        return 'text-purple-400';
+      default:
+        return 'text-muted-foreground';
     }
   };
-
   const getStatusIcon = (status: string) => {
     switch (status) {
-      case 'pending': return <Clock className="w-4 h-4" />;
-      case 'approved': return <Check className="w-4 h-4" />;
-      case 'rejected': return <X className="w-4 h-4" />;
-      default: return null;
+      case 'pending':
+        return <Clock className="w-4 h-4" />;
+      case 'approved':
+        return <Check className="w-4 h-4" />;
+      case 'rejected':
+        return <X className="w-4 h-4" />;
+      default:
+        return null;
     }
   };
-
   const getStatusVariant = (status: string): 'warning' | 'success' | 'danger' => {
     switch (status) {
-      case 'pending': return 'warning';
-      case 'approved': return 'success';
-      case 'rejected': return 'danger';
-      default: return 'warning';
+      case 'pending':
+        return 'warning';
+      case 'approved':
+        return 'success';
+      case 'rejected':
+        return 'danger';
+      default:
+        return 'warning';
     }
   };
-
   const handleEditEmployee = (emp: Employee) => {
     setEditingEmployee(emp.id);
-    setEditForm({ vacation_days: emp.vacation_days, role: emp.role });
+    setEditForm({
+      vacation_days: emp.vacation_days,
+      role: emp.role
+    });
   };
-
   const handleSaveEmployee = async (empId: string) => {
     setIsLoading(true);
-
     try {
-      const { error } = await supabase
-        .from('employees')
-        .update({
-          vacation_days: editForm.vacation_days,
-          role: editForm.role
-        })
-        .eq('id', empId);
-
+      const {
+        error
+      } = await supabase.from('employees').update({
+        vacation_days: editForm.vacation_days,
+        role: editForm.role
+      }).eq('id', empId);
       if (error) throw error;
-
       toast({
         title: "Empleado actualizado",
-        description: "Los cambios han sido guardados",
+        description: "Los cambios han sido guardados"
       });
-
       setEditingEmployee(null);
       fetchEmployees();
-      
       if (empId === employee?.id) {
         refreshEmployee();
       }
@@ -312,40 +303,33 @@ export default function Admin() {
       setIsLoading(false);
     }
   };
-
   const handleSaveSettings = async () => {
     if (!settings || !locationId) return;
     setIsLoading(true);
-
     try {
       if (settings.id) {
-        const { error } = await supabase
-          .from('settings')
-          .update({
-            workday_limit: settings.workday_limit,
-            vacation_days_default: settings.vacation_days_default
-          })
-          .eq('id', settings.id);
-
+        const {
+          error
+        } = await supabase.from('settings').update({
+          workday_limit: settings.workday_limit,
+          vacation_days_default: settings.vacation_days_default
+        }).eq('id', settings.id);
         if (error) throw error;
       } else {
-        const { data, error } = await supabase
-          .from('settings')
-          .insert({
-            location_id: locationId,
-            workday_limit: settings.workday_limit,
-            vacation_days_default: settings.vacation_days_default
-          })
-          .select()
-          .single();
-
+        const {
+          data,
+          error
+        } = await supabase.from('settings').insert({
+          location_id: locationId,
+          workday_limit: settings.workday_limit,
+          vacation_days_default: settings.vacation_days_default
+        }).select().single();
         if (error) throw error;
         setSettings(data as LocationSettings);
       }
-
       toast({
         title: "Configuración guardada",
-        description: "Los ajustes han sido actualizados",
+        description: "Los ajustes han sido actualizados"
       });
     } catch (error) {
       console.error('Error saving settings:', error);
@@ -358,10 +342,8 @@ export default function Admin() {
       setIsLoading(false);
     }
   };
-
   if (employee?.role !== 'admin') {
-    return (
-      <div className="flex items-center justify-center min-h-[60vh]">
+    return <div className="flex items-center justify-center min-h-[60vh]">
         <NeonCard className="text-center max-w-md">
           <h2 className="text-2xl font-display font-bold text-foreground mb-2">
             Acceso Restringido
@@ -370,12 +352,9 @@ export default function Admin() {
             Solo los administradores pueden acceder a esta sección
           </p>
         </NeonCard>
-      </div>
-    );
+      </div>;
   }
-
-  return (
-    <div className="space-y-8">
+  return <div className="space-y-8">
       {/* Header */}
       <div>
         <h1 className="text-3xl font-display font-bold text-foreground">
@@ -400,32 +379,22 @@ export default function Admin() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div className="space-y-2">
             <Label htmlFor="workday_limit">Límite diario de horas</Label>
-            <Input
-              id="workday_limit"
-              type="number"
-              value={settings?.workday_limit || 8}
-              onChange={(e) => setSettings(prev => prev ? { ...prev, workday_limit: parseInt(e.target.value) } : null)}
-              className="bg-secondary border-border"
-            />
+            <Input id="workday_limit" type="number" value={settings?.workday_limit || 8} onChange={e => setSettings(prev => prev ? {
+            ...prev,
+            workday_limit: parseInt(e.target.value)
+          } : null)} className="bg-secondary border-border" />
           </div>
           <div className="space-y-2">
             <Label htmlFor="vacation_days_default">Días de vacaciones por defecto</Label>
-            <Input
-              id="vacation_days_default"
-              type="number"
-              value={settings?.vacation_days_default || 30}
-              onChange={(e) => setSettings(prev => prev ? { ...prev, vacation_days_default: parseInt(e.target.value) } : null)}
-              className="bg-secondary border-border"
-            />
+            <Input id="vacation_days_default" type="number" value={settings?.vacation_days_default || 30} onChange={e => setSettings(prev => prev ? {
+            ...prev,
+            vacation_days_default: parseInt(e.target.value)
+          } : null)} className="bg-secondary border-border" />
           </div>
         </div>
 
         <div className="mt-6">
-          <NeonButton
-            onClick={handleSaveSettings}
-            isLoading={isLoading}
-            icon={<Save className="w-5 h-5" />}
-          >
+          <NeonButton onClick={handleSaveSettings} isLoading={isLoading} icon={<Save className="w-5 h-5" />}>
             Guardar Configuración
           </NeonButton>
         </div>
@@ -437,9 +406,7 @@ export default function Admin() {
           <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center border border-primary/30">
             <Users className="w-5 h-5 text-primary" />
           </div>
-          <h2 className="text-xl font-display font-bold text-foreground">
-            Empleados del Tenant
-          </h2>
+          <h2 className="text-xl font-display font-bold text-foreground">Empleados</h2>
         </div>
 
         <div className="overflow-x-auto scrollbar-cyber">
@@ -454,8 +421,7 @@ export default function Admin() {
               </tr>
             </thead>
             <tbody>
-              {employees.map((emp) => (
-                <tr key={emp.id} className="border-b border-border/50 hover:bg-secondary/50 transition-colors">
+              {employees.map(emp => <tr key={emp.id} className="border-b border-border/50 hover:bg-secondary/50 transition-colors">
                   <td className="py-3 px-4 text-sm text-foreground font-medium">
                     {emp.name}
                   </td>
@@ -463,13 +429,10 @@ export default function Admin() {
                     {emp.email || '---'}
                   </td>
                   <td className="py-3 px-4">
-                    {editingEmployee === emp.id ? (
-                      <Select
-                        value={editForm.role}
-                        onValueChange={(value: 'admin' | 'employee') => 
-                          setEditForm(prev => ({ ...prev, role: value }))
-                        }
-                      >
+                    {editingEmployee === emp.id ? <Select value={editForm.role} onValueChange={(value: 'admin' | 'employee') => setEditForm(prev => ({
+                  ...prev,
+                  role: value
+                }))}>
                         <SelectTrigger className="w-32 bg-secondary border-border">
                           <SelectValue />
                         </SelectTrigger>
@@ -477,60 +440,34 @@ export default function Admin() {
                           <SelectItem value="employee">Empleado</SelectItem>
                           <SelectItem value="admin">Admin</SelectItem>
                         </SelectContent>
-                      </Select>
-                    ) : (
-                      <NeonBadge variant={emp.role === 'admin' ? 'primary' : 'secondary'}>
+                      </Select> : <NeonBadge variant={emp.role === 'admin' ? 'primary' : 'secondary'}>
                         {emp.role === 'admin' ? 'Admin' : 'Empleado'}
-                      </NeonBadge>
-                    )}
+                      </NeonBadge>}
                   </td>
                   <td className="py-3 px-4">
-                    {editingEmployee === emp.id ? (
-                      <Input
-                        type="number"
-                        value={editForm.vacation_days}
-                        onChange={(e) => setEditForm(prev => ({ ...prev, vacation_days: parseInt(e.target.value) }))}
-                        className="w-20 bg-secondary border-border"
-                      />
-                    ) : (
-                      <span className="text-sm neon-text font-medium">{emp.vacation_days} días</span>
-                    )}
+                    {editingEmployee === emp.id ? <Input type="number" value={editForm.vacation_days} onChange={e => setEditForm(prev => ({
+                  ...prev,
+                  vacation_days: parseInt(e.target.value)
+                }))} className="w-20 bg-secondary border-border" /> : <span className="text-sm neon-text font-medium">{emp.vacation_days} días</span>}
                   </td>
                   <td className="py-3 px-4">
-                    {editingEmployee === emp.id ? (
-                      <div className="flex items-center gap-2">
-                        <button
-                          onClick={() => handleSaveEmployee(emp.id)}
-                          disabled={isLoading}
-                          className="p-2 rounded-lg bg-primary/20 text-primary hover:bg-primary/30 transition-colors"
-                        >
+                    {editingEmployee === emp.id ? <div className="flex items-center gap-2">
+                        <button onClick={() => handleSaveEmployee(emp.id)} disabled={isLoading} className="p-2 rounded-lg bg-primary/20 text-primary hover:bg-primary/30 transition-colors">
                           <Save className="w-4 h-4" />
                         </button>
-                        <button
-                          onClick={() => setEditingEmployee(null)}
-                          className="p-2 rounded-lg bg-destructive/20 text-destructive hover:bg-destructive/30 transition-colors"
-                        >
+                        <button onClick={() => setEditingEmployee(null)} className="p-2 rounded-lg bg-destructive/20 text-destructive hover:bg-destructive/30 transition-colors">
                           <X className="w-4 h-4" />
                         </button>
-                      </div>
-                    ) : (
-                      <button
-                        onClick={() => handleEditEmployee(emp)}
-                        className="p-2 rounded-lg bg-secondary hover:bg-primary/20 text-muted-foreground hover:text-primary transition-colors"
-                      >
+                      </div> : <button onClick={() => handleEditEmployee(emp)} className="p-2 rounded-lg bg-secondary hover:bg-primary/20 text-muted-foreground hover:text-primary transition-colors">
                         <Edit2 className="w-4 h-4" />
-                      </button>
-                    )}
+                      </button>}
                   </td>
-                </tr>
-              ))}
-              {employees.length === 0 && (
-                <tr>
+                </tr>)}
+              {employees.length === 0 && <tr>
                   <td colSpan={5} className="py-8 text-center text-muted-foreground">
                     No hay empleados registrados
                   </td>
-                </tr>
-              )}
+                </tr>}
             </tbody>
           </table>
         </div>
@@ -549,10 +486,7 @@ export default function Admin() {
           </div>
           
           {/* Status Filter */}
-          <Select
-            value={statusFilter}
-            onValueChange={(value: 'all' | 'pending' | 'approved' | 'rejected') => setStatusFilter(value)}
-          >
+          <Select value={statusFilter} onValueChange={(value: 'all' | 'pending' | 'approved' | 'rejected') => setStatusFilter(value)}>
             <SelectTrigger className="w-[180px] bg-secondary border-border">
               <SelectValue placeholder="Filtrar por estado" />
             </SelectTrigger>
@@ -566,20 +500,7 @@ export default function Admin() {
         </div>
 
         <div className="space-y-4">
-          {absences
-            .filter(a => statusFilter === 'all' || a.status === statusFilter)
-            .map((absence) => (
-            <div
-              key={absence.id}
-              className={cn(
-                "bg-secondary rounded-lg p-4 border",
-                absence.status === 'pending' 
-                  ? 'border-yellow-500/30' 
-                  : absence.status === 'approved'
-                  ? 'border-primary/30'
-                  : 'border-destructive/30'
-              )}
-            >
+          {absences.filter(a => statusFilter === 'all' || a.status === statusFilter).map(absence => <div key={absence.id} className={cn("bg-secondary rounded-lg p-4 border", absence.status === 'pending' ? 'border-yellow-500/30' : absence.status === 'approved' ? 'border-primary/30' : 'border-destructive/30')}>
               <div className="flex items-start justify-between">
                 <div className="space-y-1">
                   <div className="flex items-center gap-3">
@@ -590,8 +511,7 @@ export default function Admin() {
                       {absence.employee?.name || 'Empleado'}
                     </span>
                     <NeonBadge variant={getStatusVariant(absence.status)} icon={getStatusIcon(absence.status)}>
-                      {absence.status === 'pending' ? 'Pendiente' : 
-                       absence.status === 'approved' ? 'Aprobada' : 'Rechazada'}
+                      {absence.status === 'pending' ? 'Pendiente' : absence.status === 'approved' ? 'Aprobada' : 'Rechazada'}
                     </NeonBadge>
                   </div>
                   <p className={cn("text-sm", getTypeColor(absence.type))}>
@@ -600,17 +520,12 @@ export default function Admin() {
                   <p className="text-sm text-muted-foreground">
                     {formatDate(absence.start_date)} - {formatDate(absence.end_date)}
                   </p>
-                  {absence.type === 'medical' && absence.start_time && (
-                    <p className="text-sm text-orange-400">
+                  {absence.type === 'medical' && absence.start_time && <p className="text-sm text-orange-400">
                       Horario: {absence.start_time} - {absence.end_time || '?'} ({absence.hours_absent}h)
-                    </p>
-                  )}
-                  {absence.reason && (
-                    <p className="text-sm text-muted-foreground italic mt-2">"{absence.reason}"</p>
-                  )}
+                    </p>}
+                  {absence.reason && <p className="text-sm text-muted-foreground italic mt-2">"{absence.reason}"</p>}
                 </div>
-                {absence.status === 'pending' && (
-                  <div className="flex gap-2 flex-wrap justify-end">
+                {absence.status === 'pending' && <div className="flex gap-2 flex-wrap justify-end">
                     <NeonButton size="sm" onClick={() => handleApprove(absence.id)}>
                       <Check className="w-4 h-4 mr-1" />
                       Aprobar
@@ -619,27 +534,20 @@ export default function Admin() {
                       <X className="w-4 h-4 mr-1" />
                       Rechazar
                     </NeonButton>
-                  </div>
-                )}
-                {absence.status === 'approved' && (
-                  <div className="flex gap-2 flex-wrap justify-end">
+                  </div>}
+                {absence.status === 'approved' && <div className="flex gap-2 flex-wrap justify-end">
                     <NeonButton size="sm" variant="outline" onClick={() => handleCancelAbsence(absence.id)}>
                       <Ban className="w-4 h-4 mr-1" />
                       Cancelar
                     </NeonButton>
-                  </div>
-                )}
+                  </div>}
               </div>
-            </div>
-          ))}
+            </div>)}
 
-          {absences.filter(a => statusFilter === 'all' || a.status === statusFilter).length === 0 && (
-            <div className="text-center py-8 text-muted-foreground">
+          {absences.filter(a => statusFilter === 'all' || a.status === statusFilter).length === 0 && <div className="text-center py-8 text-muted-foreground">
               <p>No hay solicitudes {statusFilter !== 'all' ? `${statusFilter === 'pending' ? 'pendientes' : statusFilter === 'approved' ? 'aprobadas' : 'rechazadas'}` : ''}</p>
-            </div>
-          )}
+            </div>}
         </div>
       </NeonCard>
-    </div>
-  );
+    </div>;
 }
