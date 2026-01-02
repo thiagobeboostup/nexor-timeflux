@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Users, Settings, Edit2, Save, X, Clock, Check, AlertCircle, Umbrella, Home, Stethoscope, HelpCircle, Calendar, Ban } from 'lucide-react';
+import { Users, Settings, Edit2, Save, X, Clock, Check, AlertCircle, Umbrella, Home, Stethoscope, HelpCircle, Calendar, Ban, Eye } from 'lucide-react';
 import { useApp } from '@/contexts/AppContext';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from '@/hooks/use-toast';
@@ -12,6 +12,7 @@ import { formatDate } from '@/lib/dateUtils';
 import { cn } from '@/lib/utils';
 import { playNotificationSound } from '@/lib/notificationSound';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 interface Employee {
   id: string;
   name: string;
@@ -59,6 +60,8 @@ export default function Admin() {
     role: 'employee' as 'admin' | 'employee'
   });
   const [isLoading, setIsLoading] = useState(false);
+  const [viewingVacationsEmployee, setViewingVacationsEmployee] = useState<Employee | null>(null);
+  const [employeeVacations, setEmployeeVacations] = useState<Absence[]>([]);
   useEffect(() => {
     if (locationId) {
       fetchEmployees();
@@ -273,6 +276,23 @@ export default function Admin() {
       role: emp.role
     });
   };
+
+  const handleViewVacations = async (emp: Employee) => {
+    setViewingVacationsEmployee(emp);
+    const { data, error } = await supabase
+      .from('absences')
+      .select('*')
+      .eq('employee_id', emp.id)
+      .eq('type', 'vacation')
+      .eq('status', 'approved')
+      .order('start_date', { ascending: false });
+    
+    if (error) {
+      console.error('Error fetching employee vacations:', error);
+      return;
+    }
+    setEmployeeVacations(data as Absence[] || []);
+  };
   const handleSaveEmployee = async (empId: string) => {
     setIsLoading(true);
     try {
@@ -458,9 +478,14 @@ export default function Admin() {
                         <button onClick={() => setEditingEmployee(null)} className="p-2 rounded-lg bg-destructive/20 text-destructive hover:bg-destructive/30 transition-colors">
                           <X className="w-4 h-4" />
                         </button>
-                      </div> : <button onClick={() => handleEditEmployee(emp)} className="p-2 rounded-lg bg-secondary hover:bg-primary/20 text-muted-foreground hover:text-primary transition-colors">
-                        <Edit2 className="w-4 h-4" />
-                      </button>}
+                      </div> : <div className="flex items-center gap-2">
+                        <button onClick={() => handleViewVacations(emp)} className="p-2 rounded-lg bg-secondary hover:bg-cyan-500/20 text-muted-foreground hover:text-cyan-400 transition-colors" title="Ver vacaciones tomadas">
+                          <Eye className="w-4 h-4" />
+                        </button>
+                        <button onClick={() => handleEditEmployee(emp)} className="p-2 rounded-lg bg-secondary hover:bg-primary/20 text-muted-foreground hover:text-primary transition-colors" title="Editar empleado">
+                          <Edit2 className="w-4 h-4" />
+                        </button>
+                      </div>}
                   </td>
                 </tr>)}
               {employees.length === 0 && <tr>
@@ -549,5 +574,43 @@ export default function Admin() {
             </div>}
         </div>
       </NeonCard>
+
+      {/* Vacation Details Modal */}
+      <Dialog open={!!viewingVacationsEmployee} onOpenChange={(open) => !open && setViewingVacationsEmployee(null)}>
+        <DialogContent className="bg-card border-border max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-foreground">
+              Vacaciones de {viewingVacationsEmployee?.name}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 max-h-[60vh] overflow-y-auto">
+            {employeeVacations.length === 0 ? (
+              <p className="text-center text-muted-foreground py-8">
+                Este empleado no ha tomado vacaciones
+              </p>
+            ) : (
+              <>
+                <div className="text-sm text-muted-foreground mb-4">
+                  Total: <span className="text-primary font-medium">{employeeVacations.reduce((sum, v) => sum + v.days, 0)} días</span> utilizados
+                </div>
+                {employeeVacations.map(vacation => (
+                  <div key={vacation.id} className="bg-secondary rounded-lg p-4 border border-border">
+                    <div className="flex items-center gap-3 mb-2">
+                      <Umbrella className="w-4 h-4 text-primary" />
+                      <span className="font-medium text-foreground">{vacation.days} días</span>
+                    </div>
+                    <p className="text-sm text-muted-foreground">
+                      {formatDate(vacation.start_date)} - {formatDate(vacation.end_date)}
+                    </p>
+                    {vacation.reason && (
+                      <p className="text-sm text-muted-foreground italic mt-2">"{vacation.reason}"</p>
+                    )}
+                  </div>
+                ))}
+              </>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>;
 }
