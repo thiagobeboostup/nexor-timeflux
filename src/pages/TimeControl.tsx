@@ -10,6 +10,13 @@ import { useSessionTimer } from '@/hooks/useSessionTimer';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from '@/hooks/use-toast';
 import { formatDate, formatTime, formatSecondsShort } from '@/lib/dateUtils';
+import { Input } from '@/components/ui/input';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 
 interface SessionRecord {
   id: string;
@@ -17,6 +24,7 @@ interface SessionRecord {
   end_time: string | null;
   total_seconds: number;
   status: 'active' | 'completed';
+  title: string | null;
 }
 
 export default function TimeControl() {
@@ -24,6 +32,9 @@ export default function TimeControl() {
   const { formatElapsedTime } = useSessionTimer(activeSession?.start_time || null);
   const [history, setHistory] = useState<SessionRecord[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [showTitleDialog, setShowTitleDialog] = useState(false);
+  const [sessionTitle, setSessionTitle] = useState('');
+  const [actionType, setActionType] = useState<'entry' | 'exit'>('entry');
 
   useEffect(() => {
     if (employee) fetchHistory();
@@ -47,7 +58,22 @@ export default function TimeControl() {
     setHistory(data as SessionRecord[]);
   };
 
-  const handleClockIn = async () => {
+  const openTitleDialog = (type: 'entry' | 'exit') => {
+    setActionType(type);
+    setSessionTitle('');
+    setShowTitleDialog(true);
+  };
+
+  const handleConfirmAction = async () => {
+    setShowTitleDialog(false);
+    if (actionType === 'entry') {
+      await performClockIn();
+    } else {
+      await performClockOut();
+    }
+  };
+
+  const performClockIn = async () => {
     if (!employee || !locationId || isWorking) return;
     setIsLoading(true);
 
@@ -71,13 +97,14 @@ export default function TimeControl() {
         return;
       }
 
-      // Create session
+      // Create session with title
       const { data: session, error: sessionError } = await supabase
         .from('sessions')
         .insert({
           employee_id: employee.id,
           location_id: locationId,
-          status: 'active'
+          status: 'active',
+          title: sessionTitle.trim() || null
         })
         .select()
         .single();
@@ -97,7 +124,7 @@ export default function TimeControl() {
 
       toast({
         title: "Entrada registrada",
-        description: "Has iniciado tu jornada laboral",
+        description: sessionTitle.trim() ? `Sesión: ${sessionTitle}` : "Has iniciado tu jornada laboral",
       });
     } catch (error) {
       console.error('Error clocking in:', error);
@@ -111,7 +138,7 @@ export default function TimeControl() {
     }
   };
 
-  const handleClockOut = async () => {
+  const performClockOut = async () => {
     if (!activeSession) return;
     setIsLoading(true);
 
@@ -120,14 +147,21 @@ export default function TimeControl() {
       const startTime = new Date(activeSession.start_time);
       const totalSeconds = Math.floor((endTime.getTime() - startTime.getTime()) / 1000);
 
-      // Update session
+      // Update session with title if provided
+      const updateData: Record<string, unknown> = {
+        end_time: endTime.toISOString(),
+        total_seconds: totalSeconds,
+        status: 'completed'
+      };
+      
+      // If user provided a title on exit, update it
+      if (sessionTitle.trim()) {
+        updateData.title = sessionTitle.trim();
+      }
+
       const { error: sessionError } = await supabase
         .from('sessions')
-        .update({
-          end_time: endTime.toISOString(),
-          total_seconds: totalSeconds,
-          status: 'completed'
-        })
+        .update(updateData)
         .eq('id', activeSession.id);
 
       if (sessionError) throw sessionError;
@@ -160,6 +194,15 @@ export default function TimeControl() {
   };
 
   const columns = [
+    { 
+      key: 'title', 
+      header: 'Título',
+      render: (session: SessionRecord) => (
+        <span className="text-foreground">
+          {session.title || '---'}
+        </span>
+      )
+    },
     { 
       key: 'date', 
       header: 'Fecha',
@@ -229,7 +272,7 @@ export default function TimeControl() {
         <div className="flex justify-center gap-6 mt-10">
           {!isWorking ? (
             <NeonButton
-              onClick={handleClockIn}
+              onClick={() => openTitleDialog('entry')}
               isLoading={isLoading}
               icon={<Play className="w-6 h-6" />}
               size="lg"
@@ -238,7 +281,7 @@ export default function TimeControl() {
             </NeonButton>
           ) : (
             <NeonButton
-              onClick={handleClockOut}
+              onClick={() => openTitleDialog('exit')}
               isLoading={isLoading}
               variant="danger"
               icon={<Square className="w-6 h-6" />}
@@ -249,6 +292,47 @@ export default function TimeControl() {
           )}
         </div>
       </NeonCard>
+
+      {/* Title Dialog */}
+      <Dialog open={showTitleDialog} onOpenChange={setShowTitleDialog}>
+        <DialogContent className="bg-card border-border">
+          <DialogHeader>
+            <DialogTitle className="text-foreground">
+              {actionType === 'entry' ? 'Registrar Entrada' : 'Registrar Salida'}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <label className="text-sm text-muted-foreground mb-2 block">
+                Título de la sesión (opcional)
+              </label>
+              <Input
+                value={sessionTitle}
+                onChange={(e) => setSessionTitle(e.target.value)}
+                placeholder="Ej: Trabajo en proyecto X"
+                className="bg-secondary border-border"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') handleConfirmAction();
+                }}
+              />
+            </div>
+            <div className="flex justify-end gap-3">
+              <NeonButton
+                variant="outline"
+                onClick={() => setShowTitleDialog(false)}
+              >
+                Cancelar
+              </NeonButton>
+              <NeonButton
+                onClick={handleConfirmAction}
+                variant={actionType === 'entry' ? 'primary' : 'danger'}
+              >
+                {actionType === 'entry' ? 'Entrar' : 'Salir'}
+              </NeonButton>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* History Table */}
       <NeonCard>

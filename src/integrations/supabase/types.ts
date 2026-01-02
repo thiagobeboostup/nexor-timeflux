@@ -150,6 +150,7 @@ export type Database = {
           location_id: string
           start_time: string
           status: Database["public"]["Enums"]["session_status"]
+          title: string | null
           total_seconds: number | null
         }
         Insert: {
@@ -160,6 +161,7 @@ export type Database = {
           location_id: string
           start_time?: string
           status?: Database["public"]["Enums"]["session_status"]
+          title?: string | null
           total_seconds?: number | null
         }
         Update: {
@@ -170,6 +172,7 @@ export type Database = {
           location_id?: string
           start_time?: string
           status?: Database["public"]["Enums"]["session_status"]
+          title?: string | null
           total_seconds?: number | null
         }
         Relationships: [
