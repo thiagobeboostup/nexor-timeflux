@@ -584,28 +584,33 @@ export default function Absences() {
                             holiday: "bg-destructive/20 text-destructive line-through"
                           }}
                           components={{
-                            Day: ({ date, ...props }: any) => {
+                            DayContent: ({ date }: any) => {
                               const holidayName = getHolidayName(date);
-                              const dayContent = (
-                                <button {...props}>
-                                  {date.getDate()}
-                                </button>
-                              );
-                              
+
                               if (holidayName) {
                                 return (
                                   <Tooltip>
                                     <TooltipTrigger asChild>
-                                      {dayContent}
+                                      <span className="inline-flex w-full items-center justify-center">
+                                        {date.getDate()}
+                                      </span>
                                     </TooltipTrigger>
-                                    <TooltipContent side="top" className="bg-destructive text-destructive-foreground text-xs">
+                                    <TooltipContent
+                                      side="top"
+                                      className="bg-destructive text-destructive-foreground text-xs"
+                                    >
                                       {holidayName}
                                     </TooltipContent>
                                   </Tooltip>
                                 );
                               }
-                              return dayContent;
-                            }
+
+                              return (
+                                <span className="inline-flex w-full items-center justify-center">
+                                  {date.getDate()}
+                                </span>
+                              );
+                            },
                           }}
                           initialFocus
                         />
@@ -656,28 +661,33 @@ export default function Absences() {
                             holiday: "bg-destructive/20 text-destructive line-through"
                           }}
                           components={{
-                            Day: ({ date, ...props }: any) => {
+                            DayContent: ({ date }: any) => {
                               const holidayName = getHolidayName(date);
-                              const dayContent = (
-                                <button {...props}>
-                                  {date.getDate()}
-                                </button>
-                              );
-                              
+
                               if (holidayName) {
                                 return (
                                   <Tooltip>
                                     <TooltipTrigger asChild>
-                                      {dayContent}
+                                      <span className="inline-flex w-full items-center justify-center">
+                                        {date.getDate()}
+                                      </span>
                                     </TooltipTrigger>
-                                    <TooltipContent side="top" className="bg-destructive text-destructive-foreground text-xs">
+                                    <TooltipContent
+                                      side="top"
+                                      className="bg-destructive text-destructive-foreground text-xs"
+                                    >
                                       {holidayName}
                                     </TooltipContent>
                                   </Tooltip>
                                 );
                               }
-                              return dayContent;
-                            }
+
+                              return (
+                                <span className="inline-flex w-full items-center justify-center">
+                                  {date.getDate()}
+                                </span>
+                              );
+                            },
                           }}
                           initialFocus
                         />
