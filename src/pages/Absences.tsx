@@ -586,27 +586,11 @@ export default function Absences() {
                           components={{
                             DayContent: ({ date }: any) => {
                               const holidayName = getHolidayName(date);
-
-                              if (holidayName) {
-                                return (
-                                  <Tooltip>
-                                    <TooltipTrigger asChild>
-                                      <span className="inline-flex w-full items-center justify-center">
-                                        {date.getDate()}
-                                      </span>
-                                    </TooltipTrigger>
-                                    <TooltipContent
-                                      side="top"
-                                      className="bg-destructive text-destructive-foreground text-xs"
-                                    >
-                                      {holidayName}
-                                    </TooltipContent>
-                                  </Tooltip>
-                                );
-                              }
-
                               return (
-                                <span className="inline-flex w-full items-center justify-center">
+                                <span
+                                  className="inline-flex w-full items-center justify-center"
+                                  title={holidayName || undefined}
+                                >
                                   {date.getDate()}
                                 </span>
                               );
@@ -663,27 +647,11 @@ export default function Absences() {
                           components={{
                             DayContent: ({ date }: any) => {
                               const holidayName = getHolidayName(date);
-
-                              if (holidayName) {
-                                return (
-                                  <Tooltip>
-                                    <TooltipTrigger asChild>
-                                      <span className="inline-flex w-full items-center justify-center">
-                                        {date.getDate()}
-                                      </span>
-                                    </TooltipTrigger>
-                                    <TooltipContent
-                                      side="top"
-                                      className="bg-destructive text-destructive-foreground text-xs"
-                                    >
-                                      {holidayName}
-                                    </TooltipContent>
-                                  </Tooltip>
-                                );
-                              }
-
                               return (
-                                <span className="inline-flex w-full items-center justify-center">
+                                <span
+                                  className="inline-flex w-full items-center justify-center"
+                                  title={holidayName || undefined}
+                                >
                                   {date.getDate()}
                                 </span>
                               );
