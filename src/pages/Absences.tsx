@@ -642,7 +642,10 @@ export default function Absences() {
                             const today = new Date();
                             today.setHours(0, 0, 0, 0);
                             const startDate = formData.start_date ? new Date(formData.start_date) : today;
-                            return date < startDate || isHoliday(date);
+                            startDate.setHours(0, 0, 0, 0);
+                            const compareDate = new Date(date);
+                            compareDate.setHours(0, 0, 0, 0);
+                            return compareDate < startDate || isHoliday(date);
                           }}
                           modifiers={{
                             holiday: (date) => isHoliday(date)
