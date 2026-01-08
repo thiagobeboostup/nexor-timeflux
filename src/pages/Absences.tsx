@@ -542,8 +542,8 @@ export default function Absences() {
               </div>
 
               <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label>Fecha inicio</Label>
+              <div className="space-y-2">
+                  <Label>{formData.type === 'medical' ? 'Fecha' : 'Fecha inicio'}</Label>
                   <Popover>
                     <PopoverTrigger asChild>
                       <Button
@@ -567,8 +567,13 @@ export default function Absences() {
                           onSelect={(date) => {
                             if (date) {
                               const dateStr = format(date, 'yyyy-MM-dd');
-                              setFormData(prev => ({ ...prev, start_date: dateStr }));
-                              validateDates(dateStr, formData.end_date);
+                              // For medical absences, set both start and end date to the same value
+                              if (formData.type === 'medical') {
+                                setFormData(prev => ({ ...prev, start_date: dateStr, end_date: dateStr }));
+                              } else {
+                                setFormData(prev => ({ ...prev, start_date: dateStr }));
+                                validateDates(dateStr, formData.end_date);
+                              }
                               setVacationError('');
                             }
                           }}
@@ -602,6 +607,7 @@ export default function Absences() {
                     </PopoverContent>
                   </Popover>
                 </div>
+              {formData.type !== 'medical' && (
                 <div className="space-y-2">
                   <Label>Fecha fin</Label>
                   <Popover>
@@ -663,6 +669,7 @@ export default function Absences() {
                     </PopoverContent>
                   </Popover>
                 </div>
+              )}
               </div>
 
               {(dateError || vacationError) && (
@@ -672,7 +679,7 @@ export default function Absences() {
                 </div>
               )}
 
-              {formData.start_date && formData.end_date && !dateError && <p className="text-sm text-muted-foreground">
+              {formData.start_date && formData.end_date && !dateError && formData.type !== 'medical' && <p className="text-sm text-muted-foreground">
                   Total: <span className="neon-text font-bold">{calculateWorkingDays(formData.start_date, formData.end_date)} días laborables</span>
                 </p>}
 
