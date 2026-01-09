@@ -319,9 +319,49 @@ export default function Absences() {
         insertData.end_time = formData.start_time && formData.hours_absent ? calculateEndTime(formData.start_time, formData.hours_absent) : null;
       }
       const {
+        data: insertedData,
         error
-      } = await supabase.from('absences').insert(insertData);
+      } = await supabase.from('absences').insert(insertData).select().single();
       if (error) throw error;
+
+      // Send webhook notification
+      try {
+        const webhookData = {
+          id: insertedData.id,
+          tipo: getTypeLabel(formData.type),
+          tipo_raw: formData.type,
+          fecha_inicio: formData.start_date,
+          fecha_fin: formData.end_date,
+          dias_laborables: days,
+          motivo: formData.reason || null,
+          estado: 'pending',
+          empleado: {
+            id: employee.id,
+            nombre: employee.name,
+            email: employee.email
+          },
+          location_id: locationId,
+          creado_en: new Date().toISOString(),
+          // Medical-specific fields
+          ...(formData.type === 'medical' && {
+            hora_inicio: formData.start_time || null,
+            horas_ausencia: formData.hours_absent ? parseFloat(formData.hours_absent) : null,
+            hora_fin: formData.start_time && formData.hours_absent ? calculateEndTime(formData.start_time, formData.hours_absent) : null
+          })
+        };
+
+        await fetch('https://n8n-cloud-n8n.qfos9e.easypanel.host/webhook/notificacion', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(webhookData)
+        });
+      } catch (webhookError) {
+        console.error('Error sending webhook notification:', webhookError);
+        // Don't fail the request if webhook fails
+      }
+
       toast({
         title: "Solicitud enviada",
         description: "Tu solicitud de ausencia ha sido registrada"
