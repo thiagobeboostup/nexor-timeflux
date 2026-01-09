@@ -350,12 +350,8 @@ export default function Absences() {
           })
         };
 
-        await fetch('https://n8n-cloud-n8n.qfos9e.easypanel.host/webhook/notificacion', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify(webhookData)
+        await supabase.functions.invoke('send-absence-notification', {
+          body: webhookData
         });
       } catch (webhookError) {
         console.error('Error sending webhook notification:', webhookError);
