@@ -324,35 +324,44 @@ export default function Absences() {
       } = await supabase.from('absences').insert(insertData).select().single();
       if (error) throw error;
 
-      // Send webhook notification
+      // Send webhook notification (non-blocking)
       try {
+        // Use DB-returned values to ensure we send exactly what was stored
         const webhookData = {
           id: insertedData.id,
-          tipo: getTypeLabel(formData.type),
-          tipo_raw: formData.type,
-          fecha_inicio: formData.start_date,
-          fecha_fin: formData.end_date,
-          dias_laborables: days,
-          motivo: formData.reason || null,
-          estado: 'pending',
+          tipo: getTypeLabel((insertedData.type ?? formData.type) as AbsenceType),
+          tipo_raw: insertedData.type ?? formData.type,
+          fecha_inicio: insertedData.start_date,
+          fecha_fin: insertedData.end_date,
+          dias_laborables: insertedData.days,
+          motivo: insertedData.reason ?? null,
+          estado: insertedData.status ?? 'pending',
           empleado: {
             id: employee.id,
             nombre: employee.name,
-            email: employee.email
+            email: employee.email,
           },
           location_id: locationId,
-          creado_en: new Date().toISOString(),
-          // Medical-specific fields
-          ...(formData.type === 'medical' && {
-            hora_inicio: formData.start_time || null,
-            horas_ausencia: formData.hours_absent ? parseFloat(formData.hours_absent) : null,
-            hora_fin: formData.start_time && formData.hours_absent ? calculateEndTime(formData.start_time, formData.hours_absent) : null
-          })
+          creado_en: insertedData.created_at ?? new Date().toISOString(),
+
+          // Medical fields (null for other types)
+          hora_inicio: insertedData.start_time ?? null,
+          hora_fin: insertedData.end_time ?? null,
+          horas_ausencia: insertedData.hours_absent ?? null,
+
+          // Full row for "todos los detalles"
+          ausencia_raw: insertedData,
         };
 
-        await supabase.functions.invoke('send-absence-notification', {
-          body: webhookData
+        const { data, error: fnError } = await supabase.functions.invoke('send-absence-notification', {
+          body: webhookData,
         });
+
+        if (fnError) {
+          console.error('Webhook function error:', fnError);
+        } else if (data?.success === false) {
+          console.error('Webhook proxy responded with failure:', data);
+        }
       } catch (webhookError) {
         console.error('Error sending webhook notification:', webhookError);
         // Don't fail the request if webhook fails
