@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Users, Settings, Edit2, Save, X, Clock, Check, AlertCircle, Umbrella, Home, Stethoscope, HelpCircle, Calendar, Ban, Eye } from 'lucide-react';
+import { Users, Settings, Edit2, Save, X, Clock, Check, AlertCircle, Umbrella, Home, Stethoscope, HelpCircle, Calendar, Ban, Eye, Download } from 'lucide-react';
 import { useApp } from '@/contexts/AppContext';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from '@/hooks/use-toast';
@@ -39,6 +39,7 @@ interface Absence {
   start_time: string | null;
   end_time: string | null;
   hours_absent: number | null;
+  medical_certificate_url: string | null;
   employee?: {
     name: string;
     email: string | null;
@@ -146,6 +147,38 @@ export default function Admin() {
     }
     setAbsences(data as Absence[] || []);
   };
+
+  const handleDownloadCertificate = async (filePath: string) => {
+    try {
+      // Extract just the path if it's a full URL
+      let path = filePath;
+      if (filePath.includes('/storage/v1/object/public/medical-certificates/')) {
+        path = filePath.split('/storage/v1/object/public/medical-certificates/')[1];
+      }
+      
+      const { data, error } = await supabase.storage
+        .from('medical-certificates')
+        .createSignedUrl(path, 60); // URL valid for 60 seconds
+      
+      if (error) throw error;
+      
+      // Create a temporary link to force download
+      const link = document.createElement('a');
+      link.href = data.signedUrl;
+      link.download = path.split('/').pop() || 'justificante';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    } catch (error) {
+      console.error('Error downloading certificate:', error);
+      toast({
+        title: "Error",
+        description: "No se pudo descargar el justificante",
+        variant: "destructive"
+      });
+    }
+  };
+
   const handleApprove = async (absenceId: string) => {
     try {
       const {
@@ -548,6 +581,24 @@ export default function Admin() {
                   {absence.type === 'medical' && absence.start_time && <p className="text-sm text-orange-400">
                       Horario: {absence.start_time} - {absence.end_time || '?'} ({absence.hours_absent}h)
                     </p>}
+                  {absence.type === 'medical' && (
+                    <div className="flex items-center gap-2 mt-1">
+                      {absence.medical_certificate_url ? (
+                        <button 
+                          onClick={() => handleDownloadCertificate(absence.medical_certificate_url!)}
+                          className="flex items-center gap-1 text-sm text-primary hover:underline cursor-pointer bg-transparent border-none"
+                        >
+                          <Download className="w-4 h-4" />
+                          Descargar justificante
+                        </button>
+                      ) : (
+                        <span className="text-sm text-orange-400/70 flex items-center gap-1">
+                          <AlertCircle className="w-4 h-4" />
+                          Sin justificante
+                        </span>
+                      )}
+                    </div>
+                  )}
                   {absence.reason && <p className="text-sm text-muted-foreground italic mt-2">"{absence.reason}"</p>}
                 </div>
                 {absence.status === 'pending' && <div className="flex gap-2 flex-wrap justify-end">

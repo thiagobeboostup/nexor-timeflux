@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Plus, Calendar as CalendarIcon, Clock, Check, X, AlertCircle, Home, Stethoscope, Umbrella, HelpCircle, Ban, Upload, FileText, Trash2 } from 'lucide-react';
+import { Plus, Calendar as CalendarIcon, Clock, Check, X, AlertCircle, Home, Stethoscope, Umbrella, HelpCircle, Ban, Upload, FileText, Trash2, Download } from 'lucide-react';
 import { useApp } from '@/contexts/AppContext';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from '@/hooks/use-toast';
@@ -350,10 +350,8 @@ export default function Absences() {
             variant: "destructive"
           });
         } else {
-          const { data: publicUrl } = supabase.storage
-            .from('medical-certificates')
-            .getPublicUrl(fileName);
-          medicalCertificateUrl = publicUrl.publicUrl;
+          // Store just the file path, not the public URL
+          medicalCertificateUrl = fileName;
         }
         setIsUploadingFile(false);
       }
@@ -507,6 +505,37 @@ export default function Absences() {
     }
   };
 
+  const handleDownloadCertificate = async (filePath: string) => {
+    try {
+      // Extract just the path if it's a full URL
+      let path = filePath;
+      if (filePath.includes('/storage/v1/object/public/medical-certificates/')) {
+        path = filePath.split('/storage/v1/object/public/medical-certificates/')[1];
+      }
+      
+      const { data, error } = await supabase.storage
+        .from('medical-certificates')
+        .createSignedUrl(path, 60); // URL valid for 60 seconds
+      
+      if (error) throw error;
+      
+      // Create a temporary link to force download
+      const link = document.createElement('a');
+      link.href = data.signedUrl;
+      link.download = path.split('/').pop() || 'justificante';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    } catch (error) {
+      console.error('Error downloading certificate:', error);
+      toast({
+        title: "Error",
+        description: "No se pudo descargar el justificante",
+        variant: "destructive"
+      });
+    }
+  };
+
   const handleEditMedicalCertificate = (absence: Absence) => {
     setEditingAbsence(absence);
     setEditMedicalCertificate(null);
@@ -538,13 +567,10 @@ export default function Absences() {
         return;
       }
 
-      const { data: publicUrl } = supabase.storage
-        .from('medical-certificates')
-        .getPublicUrl(fileName);
-      
+      // Store just the file path, not the public URL
       const { error: updateError } = await supabase
         .from('absences')
-        .update({ medical_certificate_url: publicUrl.publicUrl })
+        .update({ medical_certificate_url: fileName })
         .eq('id', editingAbsence.id);
 
       if (updateError) throw updateError;
@@ -1169,15 +1195,13 @@ export default function Absences() {
                   {absence.type === 'medical' && (
                     <div className="flex items-center gap-2 mt-2">
                       {absence.medical_certificate_url ? (
-                        <a 
-                          href={absence.medical_certificate_url} 
-                          target="_blank" 
-                          rel="noopener noreferrer"
-                          className="flex items-center gap-1 text-sm text-primary hover:underline"
+                        <button 
+                          onClick={() => handleDownloadCertificate(absence.medical_certificate_url!)}
+                          className="flex items-center gap-1 text-sm text-primary hover:underline cursor-pointer bg-transparent border-none"
                         >
-                          <FileText className="w-4 h-4" />
-                          Ver justificante
-                        </a>
+                          <Download className="w-4 h-4" />
+                          Descargar justificante
+                        </button>
                       ) : (
                         <span className="text-sm text-orange-400/70 flex items-center gap-1">
                           <AlertCircle className="w-4 h-4" />
@@ -1231,15 +1255,13 @@ export default function Absences() {
                 Ausencia del {editingAbsence ? formatDate(editingAbsence.start_date) : ''}
               </p>
               {editingAbsence?.medical_certificate_url && (
-                <a 
-                  href={editingAbsence.medical_certificate_url} 
-                  target="_blank" 
-                  rel="noopener noreferrer"
-                  className="flex items-center gap-1 text-sm text-primary hover:underline mt-2"
+                <button 
+                  onClick={() => handleDownloadCertificate(editingAbsence.medical_certificate_url!)}
+                  className="flex items-center gap-1 text-sm text-primary hover:underline mt-2 bg-transparent border-none cursor-pointer"
                 >
-                  <FileText className="w-4 h-4" />
-                  Ver justificante actual
-                </a>
+                  <Download className="w-4 h-4" />
+                  Descargar justificante actual
+                </button>
               )}
             </div>
 
