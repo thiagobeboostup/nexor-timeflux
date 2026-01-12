@@ -35,6 +35,7 @@ interface Absence {
   start_time: string | null;
   end_time: string | null;
   hours_absent: number | null;
+  medical_certificate_url: string | null;
   employee?: {
     name: string;
     email: string | null;
@@ -114,6 +115,11 @@ export default function Absences() {
   const [medicalCertificate, setMedicalCertificate] = useState<File | null>(null);
   const [isUploadingFile, setIsUploadingFile] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const editFileInputRef = useRef<HTMLInputElement>(null);
+  const [editingAbsence, setEditingAbsence] = useState<Absence | null>(null);
+  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
+  const [editMedicalCertificate, setEditMedicalCertificate] = useState<File | null>(null);
+  const [isEditUploading, setIsEditUploading] = useState(false);
   const isAdmin = employee?.role === 'admin';
 
   // Calculate remaining vacation days (22 - approved vacation days)
@@ -500,6 +506,70 @@ export default function Absences() {
       });
     }
   };
+
+  const handleEditMedicalCertificate = (absence: Absence) => {
+    setEditingAbsence(absence);
+    setEditMedicalCertificate(null);
+    setIsEditDialogOpen(true);
+  };
+
+  const handleSaveMedicalCertificate = async () => {
+    if (!editingAbsence || !editMedicalCertificate || !employee) return;
+    
+    setIsEditUploading(true);
+    try {
+      const fileExt = editMedicalCertificate.name.split('.').pop();
+      const fileName = `${employee.id}/${Date.now()}.${fileExt}`;
+      
+      const { data: uploadData, error: uploadError } = await supabase.storage
+        .from('medical-certificates')
+        .upload(fileName, editMedicalCertificate, {
+          cacheControl: '3600',
+          upsert: false
+        });
+
+      if (uploadError) {
+        console.error('Error uploading file:', uploadError);
+        toast({
+          title: "Error al subir archivo",
+          description: "No se pudo subir el justificante médico",
+          variant: "destructive"
+        });
+        return;
+      }
+
+      const { data: publicUrl } = supabase.storage
+        .from('medical-certificates')
+        .getPublicUrl(fileName);
+      
+      const { error: updateError } = await supabase
+        .from('absences')
+        .update({ medical_certificate_url: publicUrl.publicUrl })
+        .eq('id', editingAbsence.id);
+
+      if (updateError) throw updateError;
+
+      toast({
+        title: "Justificante subido",
+        description: "El justificante médico se ha guardado correctamente"
+      });
+      
+      setIsEditDialogOpen(false);
+      setEditingAbsence(null);
+      setEditMedicalCertificate(null);
+      fetchAbsences();
+    } catch (error) {
+      console.error('Error saving medical certificate:', error);
+      toast({
+        title: "Error",
+        description: "No se pudo guardar el justificante",
+        variant: "destructive"
+      });
+    } finally {
+      setIsEditUploading(false);
+    }
+  };
+
   const getTypeIcon = (type: string) => {
     switch (type) {
       case 'vacation':
@@ -1094,13 +1164,49 @@ export default function Absences() {
                       Horario: {absence.start_time} - {absence.end_time || '?'} ({absence.hours_absent}h)
                     </p>}
                   {absence.reason && <p className="text-sm text-muted-foreground italic">"{absence.reason}"</p>}
+                  
+                  {/* Medical certificate info */}
+                  {absence.type === 'medical' && (
+                    <div className="flex items-center gap-2 mt-2">
+                      {absence.medical_certificate_url ? (
+                        <a 
+                          href={absence.medical_certificate_url} 
+                          target="_blank" 
+                          rel="noopener noreferrer"
+                          className="flex items-center gap-1 text-sm text-primary hover:underline"
+                        >
+                          <FileText className="w-4 h-4" />
+                          Ver justificante
+                        </a>
+                      ) : (
+                        <span className="text-sm text-orange-400/70 flex items-center gap-1">
+                          <AlertCircle className="w-4 h-4" />
+                          Sin justificante
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
-                {(absence.status === 'pending' || absence.status === 'approved') && (
-                  <NeonButton size="sm" variant="outline" onClick={() => handleCancel(absence.id)}>
-                    <Ban className="w-4 h-4 mr-1" />
-                    Cancelar
-                  </NeonButton>
-                )}
+                <div className="flex gap-2 flex-wrap justify-end">
+                  {/* Edit medical certificate button */}
+                  {absence.type === 'medical' && (absence.status === 'pending' || absence.status === 'approved') && (
+                    <NeonButton 
+                      size="sm" 
+                      variant="outline" 
+                      onClick={() => handleEditMedicalCertificate(absence)}
+                      className="border-orange-400/50 text-orange-400 hover:bg-orange-400/10"
+                    >
+                      <Upload className="w-4 h-4 mr-1" />
+                      {absence.medical_certificate_url ? 'Cambiar' : 'Subir'} justificante
+                    </NeonButton>
+                  )}
+                  {(absence.status === 'pending' || absence.status === 'approved') && (
+                    <NeonButton size="sm" variant="outline" onClick={() => handleCancel(absence.id)}>
+                      <Ban className="w-4 h-4 mr-1" />
+                      Cancelar
+                    </NeonButton>
+                  )}
+                </div>
               </div>
             </div>)}
 
@@ -1110,5 +1216,110 @@ export default function Absences() {
             </div>}
         </div>
       </NeonCard>
+
+      {/* Edit Medical Certificate Dialog */}
+      <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
+        <DialogContent className="bg-card border-border">
+          <DialogHeader>
+            <DialogTitle className="font-display text-xl text-orange-400">
+              {editingAbsence?.medical_certificate_url ? 'Cambiar' : 'Subir'} Justificante Médico
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 mt-4">
+            <div className="p-3 rounded-lg bg-orange-400/10 border border-orange-400/30">
+              <p className="text-sm text-orange-400">
+                Ausencia del {editingAbsence ? formatDate(editingAbsence.start_date) : ''}
+              </p>
+              {editingAbsence?.medical_certificate_url && (
+                <a 
+                  href={editingAbsence.medical_certificate_url} 
+                  target="_blank" 
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-1 text-sm text-primary hover:underline mt-2"
+                >
+                  <FileText className="w-4 h-4" />
+                  Ver justificante actual
+                </a>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <Label className="flex items-center gap-2">
+                <FileText className="w-4 h-4 text-orange-400" />
+                Nuevo justificante médico
+              </Label>
+              <input
+                ref={editFileInputRef}
+                type="file"
+                accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) {
+                    if (file.size > 5 * 1024 * 1024) {
+                      toast({
+                        title: "Archivo demasiado grande",
+                        description: "El archivo no puede superar los 5MB",
+                        variant: "destructive"
+                      });
+                      return;
+                    }
+                    setEditMedicalCertificate(file);
+                  }
+                }}
+              />
+              {!editMedicalCertificate ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full border-dashed border-orange-400/50 hover:bg-orange-400/10 text-orange-400"
+                  onClick={() => editFileInputRef.current?.click()}
+                >
+                  <Upload className="w-4 h-4 mr-2" />
+                  Seleccionar archivo
+                </Button>
+              ) : (
+                <div className="flex items-center gap-2 p-2 rounded-lg bg-secondary/50 border border-orange-400/30">
+                  <FileText className="w-5 h-5 text-orange-400 flex-shrink-0" />
+                  <span className="text-sm truncate flex-1">{editMedicalCertificate.name}</span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-8 w-8 p-0 text-destructive hover:text-destructive hover:bg-destructive/10"
+                    onClick={() => {
+                      setEditMedicalCertificate(null);
+                      if (editFileInputRef.current) {
+                        editFileInputRef.current.value = '';
+                      }
+                    }}
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </Button>
+                </div>
+              )}
+              <p className="text-xs text-muted-foreground">
+                Formatos: PDF, JPG, PNG, DOC. Máx 5MB
+              </p>
+            </div>
+
+            <div className="flex gap-2 justify-end pt-4">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsEditDialogOpen(false)}
+              >
+                Cancelar
+              </Button>
+              <NeonButton
+                onClick={handleSaveMedicalCertificate}
+                disabled={!editMedicalCertificate || isEditUploading}
+              >
+                {isEditUploading ? 'Subiendo...' : 'Guardar justificante'}
+              </NeonButton>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>;
 }
