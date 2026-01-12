@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react';
-import { Plus, Calendar as CalendarIcon, Clock, Check, X, AlertCircle, Home, Stethoscope, Umbrella, HelpCircle, Ban } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
+import { Plus, Calendar as CalendarIcon, Clock, Check, X, AlertCircle, Home, Stethoscope, Umbrella, HelpCircle, Ban, Upload, FileText, Trash2 } from 'lucide-react';
 import { useApp } from '@/contexts/AppContext';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from '@/hooks/use-toast';
@@ -111,6 +111,9 @@ export default function Absences() {
   });
   const [dateError, setDateError] = useState('');
   const [vacationError, setVacationError] = useState('');
+  const [medicalCertificate, setMedicalCertificate] = useState<File | null>(null);
+  const [isUploadingFile, setIsUploadingFile] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const isAdmin = employee?.role === 'admin';
 
   // Calculate remaining vacation days (22 - approved vacation days)
@@ -318,6 +321,42 @@ export default function Absences() {
         insertData.hours_absent = formData.hours_absent ? parseFloat(formData.hours_absent) : null;
         insertData.end_time = formData.start_time && formData.hours_absent ? calculateEndTime(formData.start_time, formData.hours_absent) : null;
       }
+
+      // Upload medical certificate if provided
+      let medicalCertificateUrl: string | null = null;
+      if (formData.type === 'medical' && medicalCertificate) {
+        setIsUploadingFile(true);
+        const fileExt = medicalCertificate.name.split('.').pop();
+        const fileName = `${employee.id}/${Date.now()}.${fileExt}`;
+        
+        const { data: uploadData, error: uploadError } = await supabase.storage
+          .from('medical-certificates')
+          .upload(fileName, medicalCertificate, {
+            cacheControl: '3600',
+            upsert: false
+          });
+
+        if (uploadError) {
+          console.error('Error uploading file:', uploadError);
+          toast({
+            title: "Error al subir archivo",
+            description: "No se pudo subir el justificante médico",
+            variant: "destructive"
+          });
+        } else {
+          const { data: publicUrl } = supabase.storage
+            .from('medical-certificates')
+            .getPublicUrl(fileName);
+          medicalCertificateUrl = publicUrl.publicUrl;
+        }
+        setIsUploadingFile(false);
+      }
+
+      // Add medical certificate URL to insert data
+      if (medicalCertificateUrl) {
+        insertData.medical_certificate_url = medicalCertificateUrl;
+      }
+
       const {
         data: insertedData,
         error
@@ -348,6 +387,7 @@ export default function Absences() {
           hora_inicio: insertedData.start_time ?? null,
           hora_fin: insertedData.end_time ?? null,
           horas_ausencia: insertedData.hours_absent ?? null,
+          justificante_medico_url: insertedData.medical_certificate_url ?? null,
 
           // Full row for "todos los detalles"
           ausencia_raw: insertedData,
@@ -381,6 +421,7 @@ export default function Absences() {
         hours_absent: ''
       });
       setVacationError('');
+      setMedicalCertificate(null);
       fetchAbsences();
     } catch (error) {
       console.error('Error creating absence:', error);
@@ -755,6 +796,68 @@ export default function Absences() {
                         {calculateEndTime(formData.start_time, formData.hours_absent)}
                       </span>
                     </p>}
+
+                  {/* Medical Certificate Upload */}
+                  <div className="space-y-2 pt-2 border-t border-orange-400/20">
+                    <Label className="flex items-center gap-2">
+                      <FileText className="w-4 h-4 text-orange-400" />
+                      Justificante médico (opcional)
+                    </Label>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) {
+                          // Validate file size (max 5MB)
+                          if (file.size > 5 * 1024 * 1024) {
+                            toast({
+                              title: "Archivo demasiado grande",
+                              description: "El archivo no puede superar los 5MB",
+                              variant: "destructive"
+                            });
+                            return;
+                          }
+                          setMedicalCertificate(file);
+                        }
+                      }}
+                    />
+                    {!medicalCertificate ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="w-full border-dashed border-orange-400/50 hover:bg-orange-400/10 text-orange-400"
+                        onClick={() => fileInputRef.current?.click()}
+                      >
+                        <Upload className="w-4 h-4 mr-2" />
+                        Subir justificante
+                      </Button>
+                    ) : (
+                      <div className="flex items-center gap-2 p-2 rounded-lg bg-secondary/50 border border-orange-400/30">
+                        <FileText className="w-5 h-5 text-orange-400 flex-shrink-0" />
+                        <span className="text-sm truncate flex-1">{medicalCertificate.name}</span>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="h-8 w-8 p-0 text-destructive hover:text-destructive hover:bg-destructive/10"
+                          onClick={() => {
+                            setMedicalCertificate(null);
+                            if (fileInputRef.current) {
+                              fileInputRef.current.value = '';
+                            }
+                          }}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </Button>
+                      </div>
+                    )}
+                    <p className="text-xs text-muted-foreground">
+                      Formatos: PDF, JPG, PNG, DOC. Máx 5MB
+                    </p>
+                  </div>
                 </div>}
 
               <div className="space-y-2">
@@ -771,10 +874,14 @@ export default function Absences() {
               {formData.type === 'vacation'}
 
               <div className="flex justify-end gap-3 pt-4">
-                <NeonButton type="button" variant="outline" onClick={() => setIsDialogOpen(false)}>
+                <NeonButton type="button" variant="outline" onClick={() => {
+                  setIsDialogOpen(false);
+                  setMedicalCertificate(null);
+                }}>
                   Cancelar
                 </NeonButton>
-                <NeonButton type="submit" isLoading={isLoading}>
+                <NeonButton type="submit" isLoading={isLoading || isUploadingFile}>
+                  {isUploadingFile ? 'Subiendo archivo...' : 'Enviar Solicitud'}
                   Enviar Solicitud
                 </NeonButton>
               </div>

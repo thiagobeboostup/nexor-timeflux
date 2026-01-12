@@ -24,6 +24,7 @@ export type Database = {
           hours_absent: number | null
           id: string
           location_id: string
+          medical_certificate_url: string | null
           reason: string | null
           start_date: string
           start_time: string | null
@@ -40,6 +41,7 @@ export type Database = {
           hours_absent?: number | null
           id?: string
           location_id: string
+          medical_certificate_url?: string | null
           reason?: string | null
           start_date: string
           start_time?: string | null
@@ -56,6 +58,7 @@ export type Database = {
           hours_absent?: number | null
           id?: string
           location_id?: string
+          medical_certificate_url?: string | null
           reason?: string | null
           start_date?: string
           start_time?: string | null
