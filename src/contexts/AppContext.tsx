@@ -168,7 +168,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             name: ghlData?.name || 'Nexor User',
             email: ghlData?.email || null,
             role: ghlData?.role || 'employee',
-            vacation_days: 23
+            vacation_days: 22
           })
           .select()
           .single();
