@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { FileText, Download, Clock, Calendar, TrendingUp } from 'lucide-react';
+import { FileText, Download, Clock, Calendar, TrendingUp, Users } from 'lucide-react';
 import { useApp } from '@/contexts/AppContext';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from '@/hooks/use-toast';
@@ -8,6 +8,7 @@ import { NeonButton } from '@/components/ui/NeonButton';
 import { NeonTable } from '@/components/ui/NeonTable';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { formatDate, formatTime, formatSecondsShort, getStartOfMonth, getEndOfMonth } from '@/lib/dateUtils';
 
 interface SessionReport {
@@ -16,6 +17,9 @@ interface SessionReport {
   end_time: string | null;
   total_seconds: number;
   status: 'active' | 'completed';
+  title?: string;
+  employee_name?: string;
+  employee_id: string;
 }
 
 interface ReportStats {
@@ -25,8 +29,13 @@ interface ReportStats {
   totalSessions: number;
 }
 
+interface EmployeeOption {
+  id: string;
+  name: string;
+}
+
 export default function Reports() {
-  const { employee } = useApp();
+  const { employee, locationId } = useApp();
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [sessions, setSessions] = useState<SessionReport[]>([]);
@@ -37,6 +46,10 @@ export default function Reports() {
     totalSessions: 0
   });
   const [isLoading, setIsLoading] = useState(false);
+  const [employees, setEmployees] = useState<EmployeeOption[]>([]);
+  const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>('all');
+
+  const isAdmin = employee?.role === 'admin';
 
   useEffect(() => {
     const start = getStartOfMonth();
@@ -46,28 +59,79 @@ export default function Reports() {
   }, []);
 
   useEffect(() => {
+    if (isAdmin && locationId) {
+      fetchEmployees();
+    }
+  }, [isAdmin, locationId]);
+
+  useEffect(() => {
     if (employee && startDate && endDate) {
       fetchReport();
     }
-  }, [employee, startDate, endDate]);
+  }, [employee, startDate, endDate, selectedEmployeeId]);
+
+  const fetchEmployees = async () => {
+    if (!locationId) return;
+    
+    const { data, error } = await supabase
+      .from('employees')
+      .select('id, name')
+      .eq('location_id', locationId)
+      .order('name');
+
+    if (!error && data) {
+      setEmployees(data);
+    }
+  };
 
   const fetchReport = async () => {
-    if (!employee) return;
+    if (!employee || !locationId) return;
     setIsLoading(true);
 
     try {
-      const { data, error } = await supabase
+      let query = supabase
         .from('sessions')
         .select('*')
-        .eq('employee_id', employee.id)
+        .eq('location_id', locationId)
         .eq('status', 'completed')
         .gte('start_time', `${startDate}T00:00:00`)
         .lte('start_time', `${endDate}T23:59:59`)
         .order('start_time', { ascending: false });
 
+      // If admin and "all" selected, fetch all sessions
+      // If admin and specific employee selected, filter by that employee
+      // If not admin, only fetch own sessions
+      if (isAdmin) {
+        if (selectedEmployeeId !== 'all') {
+          query = query.eq('employee_id', selectedEmployeeId);
+        }
+      } else {
+        query = query.eq('employee_id', employee.id);
+      }
+
+      const { data, error } = await query;
+
       if (error) throw error;
 
-      const sessionsData = data as SessionReport[];
+      // If admin, enrich sessions with employee names
+      let sessionsData = data as SessionReport[];
+      
+      if (isAdmin && sessionsData.length > 0) {
+        const employeeIds = [...new Set(sessionsData.map(s => s.employee_id))];
+        const { data: empData } = await supabase
+          .from('employees')
+          .select('id, name')
+          .in('id', employeeIds);
+
+        if (empData) {
+          const empMap = new Map(empData.map(e => [e.id, e.name]));
+          sessionsData = sessionsData.map(s => ({
+            ...s,
+            employee_name: empMap.get(s.employee_id) || 'Desconocido'
+          }));
+        }
+      }
+
       setSessions(sessionsData);
 
       const totalSeconds = sessionsData.reduce((acc, s) => acc + (s.total_seconds || 0), 0);
@@ -96,13 +160,24 @@ export default function Reports() {
       return;
     }
 
-    const headers = ['Fecha', 'Hora Entrada', 'Hora Salida', 'Total Horas'];
-    const rows = sessions.map(s => [
-      new Date(s.start_time).toLocaleDateString('es-ES'),
-      new Date(s.start_time).toLocaleTimeString('es-ES'),
-      s.end_time ? new Date(s.end_time).toLocaleTimeString('es-ES') : '---',
-      (s.total_seconds / 3600).toFixed(2)
-    ]);
+    const headers = isAdmin 
+      ? ['Empleado', 'Fecha', 'Hora Entrada', 'Hora Salida', 'Total Horas', 'Título']
+      : ['Fecha', 'Hora Entrada', 'Hora Salida', 'Total Horas', 'Título'];
+    
+    const rows = sessions.map(s => {
+      const baseRow = [
+        new Date(s.start_time).toLocaleDateString('es-ES'),
+        new Date(s.start_time).toLocaleTimeString('es-ES'),
+        s.end_time ? new Date(s.end_time).toLocaleTimeString('es-ES') : '---',
+        (s.total_seconds / 3600).toFixed(2),
+        s.title || ''
+      ];
+      
+      if (isAdmin) {
+        return [s.employee_name || 'Desconocido', ...baseRow];
+      }
+      return baseRow;
+    });
 
     const csvContent = [
       headers.join(','),
@@ -122,6 +197,13 @@ export default function Reports() {
   };
 
   const columns = [
+    ...(isAdmin ? [{
+      key: 'employee',
+      header: 'Empleado',
+      render: (session: SessionReport) => (
+        <span className="font-medium">{session.employee_name || 'Desconocido'}</span>
+      )
+    }] : []),
     { 
       key: 'date', 
       header: 'Fecha',
@@ -154,6 +236,15 @@ export default function Reports() {
           {formatSecondsShort(session.total_seconds)}
         </span>
       )
+    },
+    { 
+      key: 'title', 
+      header: 'Título',
+      render: (session: SessionReport) => (
+        <span className="text-muted-foreground text-sm">
+          {session.title || '—'}
+        </span>
+      )
     }
   ];
 
@@ -166,7 +257,7 @@ export default function Reports() {
             <span className="neon-text">Reportes</span>
           </h1>
           <p className="text-muted-foreground mt-1">
-            Analiza tu historial de horas trabajadas
+            {isAdmin ? 'Analiza el historial de horas de todos los empleados' : 'Analiza tu historial de horas trabajadas'}
           </p>
         </div>
 
@@ -186,7 +277,30 @@ export default function Reports() {
           </h2>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {isAdmin && (
+            <div className="space-y-2">
+              <Label htmlFor="employee_filter">Empleado</Label>
+              <Select value={selectedEmployeeId} onValueChange={setSelectedEmployeeId}>
+                <SelectTrigger className="bg-secondary border-border">
+                  <SelectValue placeholder="Seleccionar empleado" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">
+                    <div className="flex items-center gap-2">
+                      <Users className="w-4 h-4" />
+                      Todos los empleados
+                    </div>
+                  </SelectItem>
+                  {employees.map((emp) => (
+                    <SelectItem key={emp.id} value={emp.id}>
+                      {emp.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
           <div className="space-y-2">
             <Label htmlFor="start_date">Fecha inicio</Label>
             <Input
