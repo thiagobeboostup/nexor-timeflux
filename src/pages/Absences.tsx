@@ -63,13 +63,18 @@ const HOLIDAYS = [
   { month: 12, day: 31, name: 'Festivo' },
 ];
 
-const isHoliday = (date: Date) => {
+// Locations exempt from vacation rules (different companies with different holidays/rules)
+const EXEMPT_LOCATIONS = ['M12FurJM7uhwrY1h554s'];
+
+const isHoliday = (date: Date, exemptLocation: boolean = false) => {
+  if (exemptLocation) return false;
   const month = date.getMonth() + 1;
   const day = date.getDate();
   return HOLIDAYS.some(h => h.month === month && h.day === day);
 };
 
-const getHolidayName = (date: Date): string | null => {
+const getHolidayName = (date: Date, exemptLocation: boolean = false): string | null => {
+  if (exemptLocation) return null;
   const month = date.getMonth() + 1;
   const day = date.getDate();
   const holiday = HOLIDAYS.find(h => h.month === month && h.day === day);
@@ -77,15 +82,15 @@ const getHolidayName = (date: Date): string | null => {
 };
 
 // Calculate working days excluding weekends and holidays
-const calculateWorkingDays = (startDate: string, endDate: string): number => {
+const calculateWorkingDays = (startDate: string, endDate: string, exemptLocation: boolean = false): number => {
   const start = new Date(startDate);
   const end = new Date(endDate);
   let count = 0;
   const current = new Date(start);
   while (current <= end) {
     const dayOfWeek = current.getDay();
-    // Skip weekends (0 = Sunday, 6 = Saturday) and holidays
-    if (dayOfWeek !== 0 && dayOfWeek !== 6 && !isHoliday(current)) {
+    // Skip weekends (0 = Sunday, 6 = Saturday) and holidays (unless exempt location)
+    if (dayOfWeek !== 0 && dayOfWeek !== 6 && !isHoliday(current, exemptLocation)) {
       count++;
     }
     current.setDate(current.getDate() + 1);
@@ -215,8 +220,15 @@ export default function Absences() {
     setDateError('');
     return true;
   };
+  // Check if current location is exempt from vacation rules
+  const isExemptLocation = locationId ? EXEMPT_LOCATIONS.includes(locationId) : false;
+
   const validateVacationRules = (start: string, end: string, days: number): string | null => {
     if (formData.type !== 'vacation') return null;
+    
+    // Skip all vacation rules for exempt locations
+    if (isExemptLocation) return null;
+    
     const startDate = new Date(start);
     const endDate = new Date(end);
     const startMonth = startDate.getMonth() + 1;
@@ -295,7 +307,7 @@ export default function Absences() {
       });
       return;
     }
-    const days = calculateWorkingDays(formData.start_date, formData.end_date);
+    const days = calculateWorkingDays(formData.start_date, formData.end_date, isExemptLocation);
 
     // Validate vacation rules
     const vacationError = validateVacationRules(formData.start_date, formData.end_date, days);
@@ -762,17 +774,17 @@ export default function Absences() {
                           disabled={(date) => {
                             const today = new Date();
                             today.setHours(0, 0, 0, 0);
-                            return date < today || isHoliday(date);
+                            return date < today || isHoliday(date, isExemptLocation);
                           }}
                           modifiers={{
-                            holiday: (date) => isHoliday(date)
+                            holiday: (date) => isHoliday(date, isExemptLocation)
                           }}
                           modifiersClassNames={{
                             holiday: "bg-destructive/20 text-destructive line-through"
                           }}
                           components={{
                             DayContent: ({ date }: any) => {
-                              const holidayName = getHolidayName(date);
+                              const holidayName = getHolidayName(date, isExemptLocation);
                               return (
                                 <span
                                   className="inline-flex w-full items-center justify-center"
@@ -827,17 +839,17 @@ export default function Absences() {
                             startDate.setHours(0, 0, 0, 0);
                             const compareDate = new Date(date);
                             compareDate.setHours(0, 0, 0, 0);
-                            return compareDate < startDate || isHoliday(date);
+                            return compareDate < startDate || isHoliday(date, isExemptLocation);
                           }}
                           modifiers={{
-                            holiday: (date) => isHoliday(date)
+                            holiday: (date) => isHoliday(date, isExemptLocation)
                           }}
                           modifiersClassNames={{
                             holiday: "bg-destructive/20 text-destructive line-through"
                           }}
                           components={{
                             DayContent: ({ date }: any) => {
-                              const holidayName = getHolidayName(date);
+                              const holidayName = getHolidayName(date, isExemptLocation);
                               return (
                                 <span
                                   className="inline-flex w-full items-center justify-center"
@@ -865,7 +877,7 @@ export default function Absences() {
               )}
 
               {formData.start_date && formData.end_date && !dateError && formData.type !== 'medical' && <p className="text-sm text-muted-foreground">
-                  Total: <span className="neon-text font-bold">{calculateWorkingDays(formData.start_date, formData.end_date)} días laborables</span>
+                  Total: <span className="neon-text font-bold">{calculateWorkingDays(formData.start_date, formData.end_date, isExemptLocation)} días laborables</span>
                 </p>}
 
               {/* Medical-specific fields */}
