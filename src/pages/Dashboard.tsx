@@ -20,6 +20,7 @@ export default function Dashboard() {
   const [hoursToday, setHoursToday] = useState(0);
   const [pendingAbsences, setPendingAbsences] = useState(0);
   const [weeklyStats, setWeeklyStats] = useState<WeeklyStats>({ totalHours: 0, daysWorked: 0, avgDaily: 0 });
+  const [usedVacationDays, setUsedVacationDays] = useState(0);
 
   useEffect(() => {
     if (!employee || !locationId) return;
@@ -28,8 +29,8 @@ export default function Dashboard() {
       const today = getStartOfDay();
       const weekStart = getStartOfWeek();
 
-      // Single batch query for today's sessions and pending absences
-      const [todayResult, absencesResult, weekResult] = await Promise.all([
+      // Single batch query for today's sessions, pending absences, weekly stats, and vacation usage
+      const [todayResult, absencesResult, weekResult, vacationResult] = await Promise.all([
         supabase
           .from('sessions')
           .select('total_seconds')
@@ -46,7 +47,15 @@ export default function Dashboard() {
           .select('total_seconds, start_time')
           .eq('employee_id', employee.id)
           .eq('status', 'completed')
-          .gte('start_time', weekStart.toISOString())
+          .gte('start_time', weekStart.toISOString()),
+        supabase
+          .from('absences')
+          .select('days')
+          .eq('employee_id', employee.id)
+          .eq('type', 'vacation')
+          .eq('status', 'approved')
+          .gte('start_date', `${new Date().getFullYear()}-01-01`)
+          .lte('end_date', `${new Date().getFullYear()}-12-31`)
       ]);
 
       // Today's hours
@@ -67,6 +76,10 @@ export default function Dashboard() {
           avgDaily: uniqueDays > 0 ? Math.round((totalSeconds / 3600 / uniqueDays) * 100) / 100 : 0
         });
       }
+
+      // Vacation usage
+      const totalUsedDays = vacationResult.data?.reduce((acc, a) => acc + (a.days || 0), 0) || 0;
+      setUsedVacationDays(totalUsedDays);
     };
 
     fetchStats();
@@ -114,8 +127,8 @@ export default function Dashboard() {
         />
         <StatCard
           title="Días de vacaciones"
-          value={employee?.vacation_days || 0}
-          subtitle="días disponibles"
+          value={Math.max((employee?.vacation_days || 0) - usedVacationDays, 0)}
+          subtitle={`de ${employee?.vacation_days || 0} días (${usedVacationDays} usados)`}
           icon={Calendar}
         />
         <StatCard
