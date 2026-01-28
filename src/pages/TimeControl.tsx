@@ -118,23 +118,26 @@ export default function TimeControl() {
     setIsLoading(true);
 
     try {
-      // Double-check no active session exists
+      // Close any existing active sessions first (handle orphaned sessions)
       const { data: existingActive } = await supabase
         .from('sessions')
         .select('id')
         .eq('employee_id', employee.id)
-        .eq('status', 'active')
-        .maybeSingle();
+        .eq('status', 'active');
 
-      if (existingActive) {
-        toast({
-          title: "Sesión activa existente",
-          description: "Ya tienes una sesión de trabajo activa",
-          variant: "destructive"
-        });
-        await refreshActiveSession();
-        setIsLoading(false);
-        return;
+      if (existingActive && existingActive.length > 0) {
+        // Close all existing active sessions
+        for (const session of existingActive) {
+          await supabase
+            .from('sessions')
+            .update({
+              status: 'completed',
+              end_time: new Date().toISOString(),
+              total_seconds: 0
+            })
+            .eq('id', session.id);
+        }
+        console.log(`Closed ${existingActive.length} orphaned sessions before new clock-in`);
       }
 
       // Create session with title
