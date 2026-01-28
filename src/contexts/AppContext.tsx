@@ -185,15 +185,36 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!employee) return;
 
     try {
+      // Get all active sessions (there should only be one, but handle edge cases)
       const { data, error } = await supabase
         .from('sessions')
         .select('*')
         .eq('employee_id', employee.id)
         .eq('status', 'active')
-        .maybeSingle();
+        .order('start_time', { ascending: false });
 
       if (error) throw error;
-      setActiveSession(data as Session | null);
+
+      if (data && data.length > 0) {
+        // If there are multiple active sessions, close the older ones
+        if (data.length > 1) {
+          const sessionsToClose = data.slice(1);
+          for (const session of sessionsToClose) {
+            await supabase
+              .from('sessions')
+              .update({
+                status: 'completed',
+                end_time: session.start_time,
+                total_seconds: 0
+              })
+              .eq('id', session.id);
+          }
+          console.log(`Closed ${sessionsToClose.length} orphaned sessions`);
+        }
+        setActiveSession(data[0] as Session);
+      } else {
+        setActiveSession(null);
+      }
     } catch (error) {
       console.error('Error loading active session:', error);
     }
