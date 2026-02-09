@@ -63,6 +63,36 @@ export default function Admin() {
   const [isLoading, setIsLoading] = useState(false);
   const [viewingVacationsEmployee, setViewingVacationsEmployee] = useState<Employee | null>(null);
   const [employeeVacations, setEmployeeVacations] = useState<Absence[]>([]);
+  const [employeeUsedDays, setEmployeeUsedDays] = useState<Record<string, number>>({});
+
+  const fetchUsedVacationDays = async () => {
+    if (!locationId || employees.length === 0) return;
+    const currentYear = new Date().getFullYear();
+    const { data, error } = await supabase
+      .from('absences')
+      .select('employee_id, days')
+      .eq('location_id', locationId)
+      .eq('type', 'vacation')
+      .eq('status', 'approved')
+      .gte('start_date', `${currentYear}-01-01`)
+      .lte('start_date', `${currentYear}-12-31`);
+
+    if (error) {
+      console.error('Error fetching used vacation days:', error);
+      return;
+    }
+
+    const usedMap: Record<string, number> = {};
+    (data || []).forEach(row => {
+      usedMap[row.employee_id] = (usedMap[row.employee_id] || 0) + row.days;
+    });
+    setEmployeeUsedDays(usedMap);
+  };
+
+  useEffect(() => {
+    fetchUsedVacationDays();
+  }, [employees]);
+
   useEffect(() => {
     if (locationId) {
       fetchEmployees();
@@ -146,6 +176,8 @@ export default function Admin() {
       return;
     }
     setAbsences(data as Absence[] || []);
+    // Refresh used vacation days when absences change
+    fetchUsedVacationDays();
   };
 
   const handleDownloadCertificate = async (filePath: string) => {
@@ -469,7 +501,7 @@ export default function Admin() {
                 <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Nombre</th>
                 <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Email</th>
                 <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Rol</th>
-                <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Vacaciones</th>
+                <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Vacaciones (restantes/total)</th>
                 <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Acciones</th>
               </tr>
             </thead>
@@ -501,7 +533,17 @@ export default function Admin() {
                     {editingEmployee === emp.id ? <Input type="number" value={editForm.vacation_days} onChange={e => setEditForm(prev => ({
                   ...prev,
                   vacation_days: parseInt(e.target.value)
-                }))} className="w-20 bg-secondary border-border" /> : <span className="text-sm neon-text font-medium">{emp.vacation_days} días</span>}
+                }))} className="w-20 bg-secondary border-border" /> : (() => {
+                      const used = employeeUsedDays[emp.id] || 0;
+                      const remaining = Math.max(emp.vacation_days - used, 0);
+                      return (
+                        <div className="text-sm">
+                          <span className={cn("font-bold", remaining <= 3 ? "text-destructive" : "neon-text")}>{remaining}</span>
+                          <span className="text-muted-foreground"> / {emp.vacation_days} días</span>
+                          <span className="text-muted-foreground text-xs ml-1">({used} usados)</span>
+                        </div>
+                      );
+                    })()}
                   </td>
                   <td className="py-3 px-4">
                     {editingEmployee === emp.id ? <div className="flex items-center gap-2">
