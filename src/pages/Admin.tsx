@@ -344,12 +344,13 @@ export default function Admin() {
 
   const handleViewVacations = async (emp: Employee) => {
     setViewingVacationsEmployee(emp);
+    const currentYear = new Date().getFullYear();
     const { data, error } = await supabase
       .from('absences')
       .select('*')
       .eq('employee_id', emp.id)
-      .eq('type', 'vacation')
-      .eq('status', 'approved')
+      .gte('start_date', `${currentYear}-01-01`)
+      .lte('start_date', `${currentYear}-12-31`)
       .order('start_date', { ascending: false });
     
     if (error) {
