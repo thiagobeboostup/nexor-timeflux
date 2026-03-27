@@ -344,12 +344,13 @@ export default function Admin() {
 
   const handleViewVacations = async (emp: Employee) => {
     setViewingVacationsEmployee(emp);
+    const currentYear = new Date().getFullYear();
     const { data, error } = await supabase
       .from('absences')
       .select('*')
       .eq('employee_id', emp.id)
-      .eq('type', 'vacation')
-      .eq('status', 'approved')
+      .gte('start_date', `${currentYear}-01-01`)
+      .lte('start_date', `${currentYear}-12-31`)
       .order('start_date', { ascending: false });
     
     if (error) {
@@ -668,38 +669,74 @@ export default function Admin() {
         </div>
       </NeonCard>
 
-      {/* Vacation Details Modal */}
+      {/* Absence Details Modal */}
       <Dialog open={!!viewingVacationsEmployee} onOpenChange={(open) => !open && setViewingVacationsEmployee(null)}>
         <DialogContent className="bg-card border-border max-w-2xl">
           <DialogHeader>
             <DialogTitle className="text-foreground">
-              Vacaciones de {viewingVacationsEmployee?.name}
+              Incidencias de {viewingVacationsEmployee?.name} ({new Date().getFullYear()})
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-4 max-h-[60vh] overflow-y-auto">
             {employeeVacations.length === 0 ? (
               <p className="text-center text-muted-foreground py-8">
-                Este empleado no ha tomado vacaciones
+                Este empleado no tiene incidencias este año
               </p>
             ) : (
               <>
-                <div className="text-sm text-muted-foreground mb-4">
-                  Total: <span className="text-primary font-medium">{employeeVacations.reduce((sum, v) => sum + v.days, 0)} días</span> utilizados
+                <div className="flex flex-wrap gap-3 text-sm text-muted-foreground mb-4">
+                  {(() => {
+                    const byType: Record<string, number> = {};
+                    employeeVacations.forEach(a => {
+                      byType[a.type] = (byType[a.type] || 0) + (a.type === 'medical' ? (a.hours_absent || 0) : a.days);
+                    });
+                    const typeLabels: Record<string, string> = { vacation: 'Vacaciones', remote: 'Teletrabajo', medical: 'Médico', other: 'Otros' };
+                    return Object.entries(byType).map(([type, count]) => (
+                      <span key={type}>
+                        {typeLabels[type] || type}: <span className="text-primary font-medium">{type === 'medical' ? `${count}h` : `${count} días`}</span>
+                      </span>
+                    ));
+                  })()}
                 </div>
-                {employeeVacations.map(vacation => (
-                  <div key={vacation.id} className="bg-secondary rounded-lg p-4 border border-border">
-                    <div className="flex items-center gap-3 mb-2">
-                      <Umbrella className="w-4 h-4 text-primary" />
-                      <span className="font-medium text-foreground">{vacation.days} días</span>
+                {employeeVacations.map(absence => {
+                  const typeConfig: Record<string, { icon: typeof Umbrella; label: string; color: string }> = {
+                    vacation: { icon: Umbrella, label: 'Vacaciones', color: 'text-primary' },
+                    remote: { icon: Home, label: 'Teletrabajo', color: 'text-blue-400' },
+                    medical: { icon: Stethoscope, label: 'Médico', color: 'text-red-400' },
+                    other: { icon: HelpCircle, label: 'Otro', color: 'text-yellow-400' },
+                  };
+                  const config = typeConfig[absence.type] || typeConfig.other;
+                  const Icon = config.icon;
+                  const statusLabels: Record<string, string> = { pending: 'Pendiente', approved: 'Aprobada', rejected: 'Rechazada' };
+                  const statusColors: Record<string, string> = { pending: 'text-yellow-400', approved: 'text-primary', rejected: 'text-destructive' };
+                  return (
+                    <div key={absence.id} className="bg-secondary rounded-lg p-4 border border-border">
+                      <div className="flex items-center justify-between mb-2">
+                        <div className="flex items-center gap-3">
+                          <Icon className={cn("w-4 h-4", config.color)} />
+                          <span className="font-medium text-foreground">{config.label}</span>
+                          {absence.type === 'medical' ? (
+                            <span className="text-sm text-muted-foreground">{absence.hours_absent || 0}h</span>
+                          ) : (
+                            <span className="text-sm text-muted-foreground">{absence.days} días</span>
+                          )}
+                        </div>
+                        <span className={cn("text-xs font-medium", statusColors[absence.status])}>
+                          {statusLabels[absence.status]}
+                        </span>
+                      </div>
+                      <p className="text-sm text-muted-foreground">
+                        {formatDate(absence.start_date)}{absence.start_date !== absence.end_date ? ` - ${formatDate(absence.end_date)}` : ''}
+                      </p>
+                      {absence.type === 'medical' && absence.start_time && absence.end_time && (
+                        <p className="text-sm text-muted-foreground">{absence.start_time} - {absence.end_time}</p>
+                      )}
+                      {absence.reason && (
+                        <p className="text-sm text-muted-foreground italic mt-2">"{absence.reason}"</p>
+                      )}
                     </div>
-                    <p className="text-sm text-muted-foreground">
-                      {formatDate(vacation.start_date)} - {formatDate(vacation.end_date)}
-                    </p>
-                    {vacation.reason && (
-                      <p className="text-sm text-muted-foreground italic mt-2">"{vacation.reason}"</p>
-                    )}
-                  </div>
-                ))}
+                  );
+                })}
               </>
             )}
           </div>
