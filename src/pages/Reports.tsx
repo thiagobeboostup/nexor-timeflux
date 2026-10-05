@@ -370,13 +370,64 @@ export default function Reports() {
           </h2>
         </div>
 
-        <NeonTable
-          columns={columns}
-          data={sessions}
-          keyExtractor={(s) => s.id}
-          emptyMessage="No hay sesiones en este período"
-          isLoading={isLoading}
-        />
+        {isAdmin ? (
+          isLoading ? (
+            <p className="text-muted-foreground text-center py-8">Cargando...</p>
+          ) : sessions.length === 0 ? (
+            <p className="text-muted-foreground text-center py-8">No hay sesiones en este período</p>
+          ) : (
+            <div className="space-y-3">
+              {Object.entries(
+                sessions.reduce<Record<string, SessionReport[]>>((acc, s) => {
+                  const d = new Date(s.start_time);
+                  const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                  (acc[key] ||= []).push(s);
+                  return acc;
+                }, {})
+              )
+                .sort(([a], [b]) => b.localeCompare(a))
+                .map(([day, daySessions]) => {
+                  const sorted = [...daySessions].sort((a, b) =>
+                    (a.employee_name || '').localeCompare(b.employee_name || '') ||
+                    a.start_time.localeCompare(b.start_time)
+                  );
+                  const total = daySessions.reduce((acc, s) => acc + (s.total_seconds || 0), 0);
+                  const people = new Set(daySessions.map(s => s.employee_id)).size;
+                  return (
+                    <details key={day} className="group rounded-lg border border-border bg-card">
+                      <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-4 py-3 hover:bg-secondary rounded-lg">
+                        <span className="font-medium capitalize text-foreground">
+                          {new Date(`${day}T12:00:00`).toLocaleDateString('es-ES', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })}
+                        </span>
+                        <span className="flex items-center gap-4 text-sm text-muted-foreground">
+                          <span>{people} {people === 1 ? 'empleado' : 'empleados'}</span>
+                          <span>{daySessions.length} sesiones</span>
+                          <span className="neon-text font-medium">{formatSecondsShort(total)}</span>
+                          <span className="transition-transform group-open:rotate-180">▾</span>
+                        </span>
+                      </summary>
+                      <div className="px-4 pb-4">
+                        <NeonTable
+                          columns={columns.filter(c => c.key !== 'date')}
+                          data={sorted}
+                          keyExtractor={(s) => s.id}
+                          emptyMessage=""
+                        />
+                      </div>
+                    </details>
+                  );
+                })}
+            </div>
+          )
+        ) : (
+          <NeonTable
+            columns={columns}
+            data={sessions}
+            keyExtractor={(s) => s.id}
+            emptyMessage="No hay sesiones en este período"
+            isLoading={isLoading}
+          />
+        )}
       </NeonCard>
     </div>
   );
