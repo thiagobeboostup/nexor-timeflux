@@ -27,6 +27,16 @@ interface SessionRecord {
   title: string | null;
 }
 
+type SessionRecordRow = SessionRecord & { _kind: 'entry' | 'exit'; _key: string };
+
+const toRows = (list: SessionRecord[], newestFirst: boolean): SessionRecordRow[] =>
+  list.flatMap((s) => {
+    const entry = { ...s, _kind: 'entry' as const, _key: `${s.id}-in` };
+    if (!s.end_time) return [entry];
+    const exit = { ...s, _kind: 'exit' as const, _key: `${s.id}-out` };
+    return newestFirst ? [exit, entry] : [entry, exit];
+  });
+
 export default function TimeControl() {
   const { employee, activeSession, isWorking, refreshActiveSession, locationId } = useApp();
   const { formatElapsedTime } = useSessionTimer(activeSession?.start_time || null);
@@ -240,40 +250,40 @@ export default function TimeControl() {
     { 
       key: 'title', 
       header: 'Título',
-      render: (session: SessionRecord) => (
+      render: (session: SessionRecordRow) => (
         <span className="text-foreground">
-          {session.end_time ? 'Salida' : 'Entrada'}
+          {session._kind === 'exit' ? 'Salida' : 'Entrada'}
         </span>
       )
     },
     { 
       key: 'date', 
       header: 'Fecha',
-      render: (session: SessionRecord) => formatDate(session.start_time)
+      render: (session: SessionRecordRow) => formatDate(session.start_time)
     },
     { 
       key: 'entry', 
       header: 'Entrada',
-      render: (session: SessionRecord) => formatTime(session.start_time)
+      render: (session: SessionRecordRow) => session._kind === 'entry' ? formatTime(session.start_time) : '---'
     },
     { 
       key: 'exit', 
       header: 'Salida',
-      render: (session: SessionRecord) => session.end_time ? formatTime(session.end_time) : '---'
+      render: (session: SessionRecordRow) => session._kind === 'exit' && session.end_time ? formatTime(session.end_time) : '---'
     },
     { 
       key: 'total', 
       header: 'Total',
-      render: (session: SessionRecord) => (
+      render: (session: SessionRecordRow) => (
         <span className="neon-text font-medium">
-          {session.total_seconds > 0 ? formatSecondsShort(session.total_seconds) : '---'}
+          {session._kind === 'exit' && session.total_seconds > 0 ? formatSecondsShort(session.total_seconds) : '---'}
         </span>
       )
     },
     { 
       key: 'status', 
       header: 'Estado',
-      render: (session: SessionRecord) => (
+      render: (session: SessionRecordRow) => (
         <NeonBadge variant={session.status === 'active' ? 'primary' : 'secondary'}>
           {session.status === 'active' ? 'Activo' : 'Completado'}
         </NeonBadge>
@@ -282,7 +292,7 @@ export default function TimeControl() {
     { 
       key: 'actions', 
       header: '',
-      render: (session: SessionRecord) => session.status === 'completed' ? (
+      render: (session: SessionRecordRow) => session.status === 'completed' ? (
         <button
           onClick={() => openEditTitleDialog(session)}
           className="p-1.5 text-muted-foreground hover:text-primary transition-colors"
@@ -397,8 +407,8 @@ export default function TimeControl() {
         </h2>
         <NeonTable
           columns={columns}
-          data={history}
-          keyExtractor={(s) => s.id}
+          data={toRows(history, true)}
+          keyExtractor={(s) => s._key}
           emptyMessage="No hay sesiones registradas"
         />
       </NeonCard>

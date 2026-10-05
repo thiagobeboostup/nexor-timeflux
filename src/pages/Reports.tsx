@@ -34,6 +34,16 @@ interface EmployeeOption {
   name: string;
 }
 
+type SessionReportRow = SessionReport & { _kind: 'entry' | 'exit'; _key: string };
+
+const toRows = (list: SessionReport[], newestFirst: boolean): SessionReportRow[] =>
+  list.flatMap((s) => {
+    const entry = { ...s, _kind: 'entry' as const, _key: `${s.id}-in` };
+    if (!s.end_time) return [entry];
+    const exit = { ...s, _kind: 'exit' as const, _key: `${s.id}-out` };
+    return newestFirst ? [exit, entry] : [entry, exit];
+  });
+
 export default function Reports() {
   const { employee, locationId } = useApp();
   const [startDate, setStartDate] = useState('');
@@ -164,13 +174,14 @@ export default function Reports() {
       ? ['Empleado', 'Fecha', 'Hora Entrada', 'Hora Salida', 'Total Horas', 'Título']
       : ['Fecha', 'Hora Entrada', 'Hora Salida', 'Total Horas', 'Título'];
     
-    const rows = sessions.map(s => {
+    const rows = toRows(sessions, false).map(s => {
+      const isExit = s._kind === 'exit';
       const baseRow = [
         new Date(s.start_time).toLocaleDateString('es-ES'),
-        new Date(s.start_time).toLocaleTimeString('es-ES'),
-        s.end_time ? new Date(s.end_time).toLocaleTimeString('es-ES') : '---',
-        (s.total_seconds / 3600).toFixed(2),
-        s.end_time ? 'Salida' : 'Entrada'
+        isExit ? '---' : new Date(s.start_time).toLocaleTimeString('es-ES'),
+        isExit && s.end_time ? new Date(s.end_time).toLocaleTimeString('es-ES') : '---',
+        isExit ? (s.total_seconds / 3600).toFixed(2) : '---',
+        isExit ? 'Salida' : 'Entrada'
       ];
       
       if (isAdmin) {
@@ -200,14 +211,14 @@ export default function Reports() {
     ...(isAdmin ? [{
       key: 'employee',
       header: 'Empleado',
-      render: (session: SessionReport) => (
+      render: (session: SessionReportRow) => (
         <span className="font-medium">{session.employee_name || 'Desconocido'}</span>
       )
     }] : []),
     { 
       key: 'date', 
       header: 'Fecha',
-      render: (session: SessionReport) => (
+      render: (session: SessionReportRow) => (
         <span>
           {new Date(session.start_time).toLocaleDateString('es-ES', {
             weekday: 'short',
@@ -221,28 +232,28 @@ export default function Reports() {
     { 
       key: 'entry', 
       header: 'Entrada',
-      render: (session: SessionReport) => formatTime(session.start_time)
+      render: (session: SessionReportRow) => session._kind === 'entry' ? formatTime(session.start_time) : '---'
     },
     { 
       key: 'exit', 
       header: 'Salida',
-      render: (session: SessionReport) => session.end_time ? formatTime(session.end_time) : '---'
+      render: (session: SessionReportRow) => session._kind === 'exit' && session.end_time ? formatTime(session.end_time) : '---'
     },
     { 
       key: 'total', 
       header: 'Total',
-      render: (session: SessionReport) => (
+      render: (session: SessionReportRow) => (
         <span className="neon-text font-medium">
-          {formatSecondsShort(session.total_seconds)}
+          {session._kind === 'exit' ? formatSecondsShort(session.total_seconds) : '---'}
         </span>
       )
     },
     { 
       key: 'title', 
       header: 'Título',
-      render: (session: SessionReport) => (
+      render: (session: SessionReportRow) => (
         <span className="text-muted-foreground text-sm">
-          {session.end_time ? 'Salida' : 'Entrada'}
+          {session._kind === 'exit' ? 'Salida' : 'Entrada'}
         </span>
       )
     }
@@ -409,8 +420,8 @@ export default function Reports() {
                       <div className="px-4 pb-4">
                         <NeonTable
                           columns={columns.filter(c => c.key !== 'date')}
-                          data={sorted}
-                          keyExtractor={(s) => s.id}
+                          data={toRows(sorted, false)}
+                          keyExtractor={(s) => s._key}
                           emptyMessage=""
                         />
                       </div>
@@ -422,8 +433,8 @@ export default function Reports() {
         ) : (
           <NeonTable
             columns={columns}
-            data={sessions}
-            keyExtractor={(s) => s.id}
+            data={toRows(sessions, true)}
+            keyExtractor={(s) => s._key}
             emptyMessage="No hay sesiones en este período"
             isLoading={isLoading}
           />
