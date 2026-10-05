@@ -170,7 +170,7 @@ export default function Reports() {
         new Date(s.start_time).toLocaleTimeString('es-ES'),
         s.end_time ? new Date(s.end_time).toLocaleTimeString('es-ES') : '---',
         (s.total_seconds / 3600).toFixed(2),
-        s.title || ''
+        s.end_time ? 'Salida' : 'Entrada'
       ];
       
       if (isAdmin) {
@@ -242,7 +242,7 @@ export default function Reports() {
       header: 'Título',
       render: (session: SessionReport) => (
         <span className="text-muted-foreground text-sm">
-          {session.title || '—'}
+          {session.end_time ? 'Salida' : 'Entrada'}
         </span>
       )
     }

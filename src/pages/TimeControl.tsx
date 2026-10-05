@@ -242,7 +242,7 @@ export default function TimeControl() {
       header: 'Título',
       render: (session: SessionRecord) => (
         <span className="text-foreground">
-          {session.title || '---'}
+          {session.end_time ? 'Salida' : 'Entrada'}
         </span>
       )
     },
