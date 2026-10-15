@@ -407,7 +407,7 @@ export default function Reports() {
                   return (
                     <details key={day} className="group rounded-lg border border-border bg-card">
                       <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-4 py-3 hover:bg-secondary rounded-lg">
-                        <span className="rounded-md bg-primary/20 px-2.5 py-1 font-bold capitalize text-foreground ring-1 ring-primary/40">
+                        <span className="font-bold capitalize text-foreground">
                           {new Date(`${day}T12:00:00`).toLocaleDateString('es-ES', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })}
                         </span>
                         <span className="flex items-center gap-4 text-sm text-muted-foreground">
