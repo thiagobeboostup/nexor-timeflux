@@ -417,13 +417,35 @@ export default function Reports() {
                           <span className="transition-transform group-open:rotate-180">▾</span>
                         </span>
                       </summary>
-                      <div className="px-4 pb-4">
-                        <NeonTable
-                          columns={columns.filter(c => c.key !== 'date')}
-                          data={toRows(sorted, false)}
-                          keyExtractor={(s) => s._key}
-                          emptyMessage=""
-                        />
+                      <div className="px-4 pb-4 space-y-2">
+                        {Object.entries(
+                          sorted.reduce<Record<string, SessionReport[]>>((acc, s) => {
+                            (acc[s.employee_id] ||= []).push(s);
+                            return acc;
+                          }, {})
+                        ).map(([empId, empSessions]) => {
+                          const empTotal = empSessions.reduce((acc, s) => acc + (s.total_seconds || 0), 0);
+                          return (
+                            <details key={empId} className="group/emp rounded-md border border-border">
+                              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-3 py-2 hover:bg-secondary rounded-md">
+                                <span className="font-medium text-foreground">{empSessions[0].employee_name || 'Desconocido'}</span>
+                                <span className="flex items-center gap-4 text-sm text-muted-foreground">
+                                  <span>{empSessions.length} sesiones</span>
+                                  <span className="neon-text font-medium">{formatSecondsShort(empTotal)}</span>
+                                  <span className="transition-transform group-open/emp:rotate-180">▾</span>
+                                </span>
+                              </summary>
+                              <div className="px-3 pb-3">
+                                <NeonTable
+                                  columns={columns.filter(c => c.key !== 'date' && c.key !== 'employee')}
+                                  data={toRows(empSessions, false)}
+                                  keyExtractor={(s) => s._key}
+                                  emptyMessage=""
+                                />
+                              </div>
+                            </details>
+                          );
+                        })}
                       </div>
                     </details>
                   );
