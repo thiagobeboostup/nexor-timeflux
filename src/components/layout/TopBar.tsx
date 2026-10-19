@@ -1,14 +1,43 @@
-import { useState } from 'react';
-import { User, Pencil, Check, X } from 'lucide-react';
+import { useLayoutEffect, useState } from 'react';
+import { User, Pencil, Check, X, Contrast, Palette } from 'lucide-react';
 import { useApp } from '@/contexts/AppContext';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from '@/hooks/use-toast';
 import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
 
 export function TopBar() {
-  const { employee, isWorking, refreshEmployee } = useApp();
+  const { employee, isWorking, refreshEmployee, locationId, userId } = useApp();
   const [isEditing, setIsEditing] = useState(false);
   const [newName, setNewName] = useState('');
+  const [monochrome, setMonochrome] = useState(false);
+  const colorPreferenceKey = locationId && userId
+    ? `timeflux:color-mode:${encodeURIComponent(locationId)}:${encodeURIComponent(userId)}`
+    : null;
+
+  useLayoutEffect(() => {
+    let savedMonochrome = false;
+    try {
+      savedMonochrome = !!colorPreferenceKey && localStorage.getItem(colorPreferenceKey) === 'monochrome';
+    } catch {
+      // The switch still works when browser storage is unavailable.
+    }
+    setMonochrome(savedMonochrome);
+    document.documentElement.dataset.colorMode = savedMonochrome ? 'monochrome' : 'lime';
+    return () => { delete document.documentElement.dataset.colorMode; };
+  }, [colorPreferenceKey]);
+
+  const toggleColorMode = () => {
+    if (!colorPreferenceKey) return;
+    const next = !monochrome;
+    setMonochrome(next);
+    document.documentElement.dataset.colorMode = next ? 'monochrome' : 'lime';
+    try {
+      localStorage.setItem(colorPreferenceKey, next ? 'monochrome' : 'lime');
+    } catch {
+      toast({ title: 'Color cambiado', description: 'El navegador no permite guardar tu elección.' });
+    }
+  };
 
   const handleEditClick = () => {
     setNewName(employee?.name || '');
@@ -49,6 +78,17 @@ export function TopBar() {
       </div>
 
       <div className="flex items-center gap-6">
+        <Button
+          variant="outline"
+          size="icon"
+          onClick={toggleColorMode}
+          disabled={!colorPreferenceKey}
+          aria-label={monochrome ? 'Usar color lima' : 'Usar blanco y negro'}
+          aria-pressed={monochrome}
+          title={monochrome ? 'Usar color lima' : 'Usar blanco y negro'}
+        >
+          {monochrome ? <Palette /> : <Contrast />}
+        </Button>
         {/* Status Indicator */}
         <div className="flex items-center gap-3 px-4 py-2 rounded-lg bg-secondary">
           {isWorking ? (
