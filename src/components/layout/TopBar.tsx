@@ -1,5 +1,5 @@
 import { useLayoutEffect, useState } from 'react';
-import { User, Pencil, Check, X, Contrast, Palette } from 'lucide-react';
+import { User, Pencil, Check, X, Moon, Sun } from 'lucide-react';
 import { useApp } from '@/contexts/AppContext';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from '@/hooks/use-toast';
@@ -83,11 +83,11 @@ export function TopBar() {
           size="icon"
           onClick={toggleColorMode}
           disabled={!colorPreferenceKey}
-          aria-label={monochrome ? 'Usar color lima' : 'Usar blanco y negro'}
+          aria-label={monochrome ? 'Usar fondo blanco' : 'Usar fondo negro'}
           aria-pressed={monochrome}
-          title={monochrome ? 'Usar color lima' : 'Usar blanco y negro'}
+          title={monochrome ? 'Usar fondo blanco' : 'Usar fondo negro'}
         >
-          {monochrome ? <Palette /> : <Contrast />}
+          {monochrome ? <Sun /> : <Moon />}
         </Button>
         {/* Status Indicator */}
         <div className="flex items-center gap-3 px-4 py-2 rounded-lg bg-secondary">
