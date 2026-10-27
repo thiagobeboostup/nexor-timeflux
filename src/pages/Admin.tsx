@@ -13,6 +13,7 @@ import { cn } from '@/lib/utils';
 import { playNotificationSound } from '@/lib/notificationSound';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { useVacationBalances } from '@/hooks/useVacationBalances';
 interface Employee {
   id: string;
   name: string;
@@ -63,7 +64,7 @@ export default function Admin() {
   const [isLoading, setIsLoading] = useState(false);
   const [viewingVacationsEmployee, setViewingVacationsEmployee] = useState<Employee | null>(null);
   const [employeeVacations, setEmployeeVacations] = useState<Absence[]>([]);
-  const [employeeUsedDays, setEmployeeUsedDays] = useState<Record<string, number>>({});
+  const { balances: vacationBalances, year: vacationBalanceYear, refresh: refreshVacationBalances } = useVacationBalances(locationId);
 
   const fetchUsedVacationDays = async () => {
     if (!locationId || employees.length === 0) return;
@@ -337,7 +338,7 @@ export default function Admin() {
   const handleEditEmployee = (emp: Employee) => {
     setEditingEmployee(emp.id);
     setEditForm({
-      vacation_days: emp.vacation_days,
+      vacation_days: vacationBalances[emp.id]?.total ?? emp.vacation_days,
       role: emp.role
     });
   };
@@ -348,6 +349,7 @@ export default function Admin() {
     const { data, error } = await supabase
       .from('absences')
       .select('*')
+      .eq('location_id', locationId || '')
       .eq('employee_id', emp.id)
       .gte('start_date', `${currentYear}-01-01`)
       .lte('start_date', `${currentYear}-12-31`)
@@ -367,7 +369,7 @@ export default function Admin() {
       } = await supabase.from('employees').update({
         vacation_days: editForm.vacation_days,
         role: editForm.role
-      }).eq('id', empId);
+      }).eq('id', empId).eq('location_id', locationId || '');
       if (error) throw error;
       toast({
         title: "Empleado actualizado",
@@ -375,6 +377,7 @@ export default function Admin() {
       });
       setEditingEmployee(null);
       fetchEmployees();
+      void refreshVacationBalances();
       if (empId === employee?.id) {
         refreshEmployee();
       }
@@ -535,13 +538,15 @@ export default function Admin() {
                   ...prev,
                   vacation_days: parseInt(e.target.value)
                 }))} className="w-20 bg-secondary border-border" /> : (() => {
-                      const used = employeeUsedDays[emp.id] || 0;
-                      const remaining = Math.max(emp.vacation_days - used, 0);
+                      const balance = vacationBalances[emp.id];
+                      if (!balance) return <span className="text-muted-foreground">—</span>;
+                      const { used, remaining, total, previous_remaining } = balance;
                       return (
                         <div className="text-sm">
                           <span className={cn("font-bold", remaining <= 3 ? "text-destructive" : "neon-text")}>{remaining}</span>
-                          <span className="text-muted-foreground"> / {emp.vacation_days} días</span>
+                          <span className="text-muted-foreground"> / {total} días</span>
                           <span className="text-muted-foreground text-xs ml-1">({used} usados)</span>
+                          <p className="text-muted-foreground text-xs mt-1">{vacationBalanceYear - 1}: {previous_remaining} no disfrutados</p>
                         </div>
                       );
                     })()}

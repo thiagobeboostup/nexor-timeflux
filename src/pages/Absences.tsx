@@ -21,6 +21,8 @@ import { Button } from '@/components/ui/button';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { cn } from '@/lib/utils';
+import { useVacationBalances } from '@/hooks/useVacationBalances';
+import { annualVacationTotal, exceedsAnnualVacationLimit } from '@/lib/vacationRules';
 type AbsenceType = 'vacation' | 'remote' | 'medical' | 'other';
 interface Absence {
   id: string;
@@ -127,9 +129,9 @@ export default function Absences() {
   const [isEditUploading, setIsEditUploading] = useState(false);
   const isAdmin = employee?.role === 'admin';
 
-  // Calculate remaining vacation days (22 - approved vacation days)
-  const approvedVacationDays = absences.filter(a => a.type === 'vacation' && a.status === 'approved').reduce((sum, a) => sum + a.days, 0);
-  const remainingVacationDays = 22 - approvedVacationDays;
+  const { balances, year } = useVacationBalances(locationId);
+  const vacation = employee ? balances[employee.id] : undefined;
+  const remainingVacationDays = vacation?.remaining;
   const stats = {
     pending: absences.filter(a => a.status === 'pending').length,
     approved: absences.filter(a => a.status === 'approved').length,
@@ -184,7 +186,7 @@ export default function Absences() {
     // Fetch user's absences
     const {
       data: userAbsences
-    } = await supabase.from('absences').select('*').eq('employee_id', employee.id).order('created_at', {
+    } = await supabase.from('absences').select('*').eq('location_id', locationId).eq('employee_id', employee.id).order('created_at', {
       ascending: false
     });
     setAbsences(userAbsences as Absence[] || []);
@@ -237,7 +239,8 @@ export default function Absences() {
     const endYear = endDate.getFullYear();
 
     // Get all approved vacation absences for this employee
-    const approvedVacations = absences.filter(a => a.type === 'vacation' && a.status === 'approved');
+    if (startYear !== endYear) return 'Solicita las vacaciones de cada año por separado.';
+    const approvedVacations = absences.filter(a => a.type === 'vacation' && a.status === 'approved' && Number(a.start_date.slice(0, 4)) === startYear);
 
     // Rule 1: Max 13 days between January-June
     const janJunVacations = approvedVacations.filter(a => {
@@ -267,20 +270,10 @@ export default function Absences() {
       }
     }
 
-    // Rule 3: Max 22 days between Jan 1 of current year and Jan 15 of next year
-    const currentYear = new Date().getFullYear();
-    const periodStart = new Date(currentYear, 0, 1);
-    const periodEnd = new Date(currentYear + 1, 0, 15);
-    const periodVacations = approvedVacations.filter(a => {
-      const aStart = new Date(a.start_date);
-      return aStart >= periodStart && aStart <= periodEnd;
-    });
-    const periodDays = periodVacations.reduce((sum, a) => sum + a.days, 0);
-    if (startDate >= periodStart && startDate <= periodEnd) {
-      const newTotal = periodDays + days;
-      if (newTotal > 22) {
-        return `No puedes coger más de 22 días entre el 1 de enero de ${currentYear} y el 15 de enero de ${currentYear + 1}. Ya tienes ${periodDays} días aprobados.`;
-      }
+    const entitlement = annualVacationTotal(employee?.vacation_entitlements || {}, startYear);
+    const periodDays = approvedVacations.reduce((sum, a) => sum + a.days, 0);
+    if (exceedsAnnualVacationLimit(entitlement, periodDays, days)) {
+      return `Tienes ${entitlement} días de vacaciones para ${startYear}. Ya tienes ${periodDays} días aprobados.`;
     }
     return null;
   };
@@ -1006,7 +999,8 @@ export default function Absences() {
           </div>
           <div>
             <p className="text-sm text-muted-foreground">Vacaciones disponibles</p>
-            <p className="text-2xl font-display font-bold neon-text">{remainingVacationDays} días</p>
+            <p className="text-2xl font-display font-bold neon-text">{remainingVacationDays ?? '—'} días</p>
+            {vacation && <p className="text-xs text-muted-foreground mt-1">{year - 1}: {vacation.previous_remaining} no disfrutados</p>}
           </div>
         </NeonCard>
 
