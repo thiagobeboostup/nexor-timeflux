@@ -67,27 +67,7 @@ export default function Admin() {
   const { balances: vacationBalances, year: vacationBalanceYear, refresh: refreshVacationBalances } = useVacationBalances(locationId);
 
   const fetchUsedVacationDays = async () => {
-    if (!locationId || employees.length === 0) return;
-    const currentYear = new Date().getFullYear();
-    const { data, error } = await supabase
-      .from('absences')
-      .select('employee_id, days')
-      .eq('location_id', locationId)
-      .eq('type', 'vacation')
-      .eq('status', 'approved')
-      .gte('start_date', `${currentYear}-01-01`)
-      .lte('start_date', `${currentYear}-12-31`);
-
-    if (error) {
-      console.error('Error fetching used vacation days:', error);
-      return;
-    }
-
-    const usedMap: Record<string, number> = {};
-    (data || []).forEach(row => {
-      usedMap[row.employee_id] = (usedMap[row.employee_id] || 0) + row.days;
-    });
-    setEmployeeUsedDays(usedMap);
+    await refreshVacationBalances();
   };
 
   useEffect(() => {
