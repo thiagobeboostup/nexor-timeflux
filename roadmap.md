@@ -1,0 +1,3 @@
+- [ ] Set Marcos's 2026 entitlement to 8 days.
+- [ ] Preserve annual entitlements and renew to 22 each January; show prior unused days separately.
+- [ ] Update dashboard, absences and admin balances; test rules and real-user views.
