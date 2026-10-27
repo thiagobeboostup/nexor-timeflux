@@ -1,4 +1,4 @@
-- [ ] Set Marcos's 2026 entitlement to 8 days.
-- [ ] Preserve annual entitlements and renew to 22 each January; show prior unused days separately.
-- [ ] Update dashboard, absences and admin balances; test rules and real-user views.
-- [ ] Add Charly's approved vacation days on October 26, 28 and 30, 2026 and verify deduction.
+- [x] Set Marcos's 2026 entitlement to 8 days.
+- [x] Preserve annual entitlements and renew to 22 each January; show prior unused days separately.
+- [x] Update dashboard, absences and admin balances; test rules and real-user views.
+- [x] Add Charly's approved vacation days on October 26, 28 and 30, 2026 and verify deduction.
