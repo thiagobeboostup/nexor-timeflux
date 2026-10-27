@@ -119,6 +119,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           updated_at: string
           vacation_days: number
+          vacation_entitlements: Json
         }
         Insert: {
           created_at?: string
@@ -130,6 +131,7 @@ export type Database = {
           role?: Database["public"]["Enums"]["app_role"]
           updated_at?: string
           vacation_days?: number
+          vacation_entitlements?: Json
         }
         Update: {
           created_at?: string
@@ -141,6 +143,7 @@ export type Database = {
           role?: Database["public"]["Enums"]["app_role"]
           updated_at?: string
           vacation_days?: number
+          vacation_entitlements?: Json
         }
         Relationships: []
       }
@@ -220,7 +223,17 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      vacation_balances: {
+        Args: { _location_id: string; _year: number }
+        Returns: {
+          employee_id: string
+          previous_remaining: number
+          remaining: number
+          total: number
+          used: number
+          year: number
+        }[]
+      }
     }
     Enums: {
       absence_status: "pending" | "approved" | "rejected"

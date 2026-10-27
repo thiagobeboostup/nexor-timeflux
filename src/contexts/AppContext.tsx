@@ -9,6 +9,7 @@ interface Employee {
   email: string | null;
   role: 'admin' | 'employee';
   vacation_days: number;
+  vacation_entitlements?: Record<string, number>;
 }
 
 interface Session {
